@@ -19,6 +19,57 @@ function json(obj, status = 200) {
 
 import { upstreamFetch, verifyUserToken } from './_auth.js';
 
+function isBlockedTargetUrl(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch (_) {
+    return true;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return true;
+  if (parsed.username || parsed.password) return true;
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    !host
+    || host === 'localhost'
+    || host.endsWith('.localhost')
+    || host.endsWith('.local')
+    || host.endsWith('.internal')
+  ) {
+    return true;
+  }
+
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [, a, b] = ipv4Match.map(Number);
+    if (
+      a === 0
+      || a === 10
+      || a === 127
+      || (a === 169 && b === 254)
+      || (a === 192 && b === 168)
+      || (a === 172 && b >= 16 && b <= 31)
+      || (a === 100 && b >= 64 && b <= 127)
+    ) {
+      return true;
+    }
+  }
+
+  if (
+    host === '::'
+    || host === '::1'
+    || host.startsWith('fc')
+    || host.startsWith('fd')
+    || /^fe[89ab]/.test(host)
+    || host.startsWith('::ffff:')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 export function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
 }
@@ -28,7 +79,7 @@ export async function onRequestGet(context) {
     const { request, env } = context;
 
     // 统一门禁鉴权：通过 EdgeOne KV (ZENMUX_CHAT) 校验 8 位用户口令
-    const auth = await verifyUserToken(request, env);
+    const auth = await verifyUserToken(request, env, context);
     if (!auth.ok) {
       return json({ error: auth.error }, auth.status);
     }
@@ -37,6 +88,9 @@ export async function onRequestGet(context) {
     const target = reqUrl.searchParams.get('url');
     if (!target || (!target.startsWith('http://') && !target.startsWith('https://'))) {
       return json({ error: '缺少有效的目标 url 参数' }, 400);
+    }
+    if (isBlockedTargetUrl(target)) {
+      return json({ error: '目标 URL 地址不被允许' }, 400);
     }
 
     // 从上游对象存储/CDN拉取二进制图像流

@@ -4,7 +4,7 @@
 
 // CACHE_NAME acts as the primary invalidation catalyst.
 // Synchronized atomically with package.json via scripts/bump.js on every release.
-const CACHE_NAME = 'zenchat-shell-v2.25.2';
+const CACHE_NAME = 'zenchat-shell-v2.25.3';
 
 // Static application shell assets pre-cached during worker installation
 const PRECACHE_ASSETS = [
@@ -79,7 +79,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   const url = new URL(event.request.url);
-  if (url.pathname.startsWith('/api/') || url.pathname === '/version.json') {
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/v1/') || url.pathname === '/version.json') {
     return;
   }
 

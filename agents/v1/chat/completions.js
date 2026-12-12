@@ -7,6 +7,8 @@ const UPSTREAM = 'https://zenmux.ai/api/v1/chat/completions';
 const API_KEY_PATTERN = /^zm_sk_[a-zA-Z0-9_-]{16,96}$/;
 const VALID_CACHE_TTL_MS = 30 * 1000;
 const INVALID_CACHE_TTL_MS = 5 * 1000;
+const MAX_AUTH_CACHE_SIZE = 500;
+const AUTH_FETCH_TIMEOUT_MS = 10000;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -25,6 +27,20 @@ const SAFE_PASSTHROUGH_HEADERS = new Set([
 ]);
 
 const LOCAL_AUTH_CACHE = new Map();
+
+function setAuthCache(key, entry) {
+  const now = Date.now();
+  if (LOCAL_AUTH_CACHE.size >= MAX_AUTH_CACHE_SIZE) {
+    for (const [k, v] of LOCAL_AUTH_CACHE) {
+      if (v.exp <= now) LOCAL_AUTH_CACHE.delete(k);
+    }
+    if (LOCAL_AUTH_CACHE.size >= MAX_AUTH_CACHE_SIZE) {
+      const oldestKey = LOCAL_AUTH_CACHE.keys().next().value;
+      if (oldestKey !== undefined) LOCAL_AUTH_CACHE.delete(oldestKey);
+    }
+  }
+  LOCAL_AUTH_CACHE.set(key, entry);
+}
 
 function openaiError(message, type, code, status) {
   return new Response(JSON.stringify({ error: { message, type, code } }), {
@@ -111,7 +127,7 @@ function isInternalOrLocalHost(host) {
     || hostname.endsWith('.internal');
 }
 
-function resolveEdgeOriginCandidates(request, env) {
+function resolveEdgeOriginCandidates(env) {
   const candidates = [];
   const pushOrigin = (raw) => {
     if (!raw || typeof raw !== 'string') return;
@@ -130,21 +146,6 @@ function resolveEdgeOriginCandidates(request, env) {
     pushOrigin(env.SITE_URL);
   }
 
-  const rawProto = getHeader(request, 'x-forwarded-proto').split(',')[0].trim().toLowerCase();
-  const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
-  for (const hName of ['x-forwarded-host', 'x-original-host', 'host']) {
-    const rawHost = getHeader(request, hName).split(',')[0].trim();
-    if (rawHost && !isInternalOrLocalHost(rawHost)) {
-      pushOrigin(`${proto}://${rawHost}`);
-    }
-  }
-
-  try {
-    if (request && request.url) {
-      pushOrigin(new URL(request.url).origin);
-    }
-  } catch (_) {}
-
   if (!candidates.includes(CANONICAL_ORIGIN)) {
     candidates.push(CANONICAL_ORIGIN);
   }
@@ -160,13 +161,13 @@ function extractClientApiKey(request) {
   return xApiKey ? xApiKey.trim() : '';
 }
 
-async function verifyClientKeyOutOfBand(clientKey, request, env) {
+async function verifyClientKeyOutOfBand(clientKey, env) {
   const cached = LOCAL_AUTH_CACHE.get(clientKey);
   if (cached && cached.exp > Date.now()) {
     return cached.result;
   }
 
-  const origins = resolveEdgeOriginCandidates(request, env);
+  const origins = resolveEdgeOriginCandidates(env);
   const internalSecret = getInternalSecret(env);
   let lastFailureDetail = 'No reachable auth endpoint';
 
@@ -174,6 +175,10 @@ async function verifyClientKeyOutOfBand(clientKey, request, env) {
     const verifyUrl = `${origin}/api/internal/verify-apikey`;
     let res;
     try {
+      const signal =
+        typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(AUTH_FETCH_TIMEOUT_MS)
+          : undefined;
       res = await fetch(verifyUrl, {
         method: 'POST',
         headers: {
@@ -181,6 +186,7 @@ async function verifyClientKeyOutOfBand(clientKey, request, env) {
           'X-Internal-Secret': internalSecret,
         },
         body: JSON.stringify({ apiKey: clientKey }),
+        ...(signal ? { signal } : {}),
       });
     } catch (err) {
       lastFailureDetail = `network error contacting auth endpoint (${String(err && err.message ? err.message : err)})`;
@@ -202,13 +208,13 @@ async function verifyClientKeyOutOfBand(clientKey, request, env) {
         status: 401,
         message: data.error || 'API key is invalid or revoked.',
       };
-      LOCAL_AUTH_CACHE.set(clientKey, { result: failRes, exp: Date.now() + INVALID_CACHE_TTL_MS });
+      setAuthCache(clientKey, { result: failRes, exp: Date.now() + INVALID_CACHE_TTL_MS });
       return failRes;
     }
 
     if (res.ok && data && data.ok === true) {
       const okRes = { ok: true, keyMeta: data.keyMeta };
-      LOCAL_AUTH_CACHE.set(clientKey, { result: okRes, exp: Date.now() + VALID_CACHE_TTL_MS });
+      setAuthCache(clientKey, { result: okRes, exp: Date.now() + VALID_CACHE_TTL_MS });
       return okRes;
     }
 
@@ -242,7 +248,7 @@ export async function onRequestPost(context) {
     }
 
     // 2. Out-of-band Edge Function KV verification
-    const auth = await verifyClientKeyOutOfBand(clientKey, request, env);
+    const auth = await verifyClientKeyOutOfBand(clientKey, env);
     if (!auth.ok) {
       if (auth.status === 503) {
         return openaiError(auth.message, 'server_error', auth.code || 'auth_service_error', 503);

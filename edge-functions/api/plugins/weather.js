@@ -42,7 +42,7 @@ export async function onRequestPost(context) {
     const { request, env } = context;
 
     // 1. 统一门禁鉴权：通过 EdgeOne KV (ZENMUX_CHAT) 校验用户口令
-    const auth = await verifyUserToken(request, env);
+    const auth = await verifyUserToken(request, env, context);
     if (!auth.ok) {
       return json({ error: auth.error }, auth.status);
     }

@@ -44,6 +44,21 @@ export function json(obj, status = 200) {
 const TOKEN_CACHE = new Map();
 const APIKEY_CACHE = new Map();
 const CACHE_TTL_MS = 60 * 1000;
+const MAX_CACHE_SIZE = 1000;
+
+function setBoundedCache(cache, key, entry) {
+  const now = Date.now();
+  if (cache.size >= MAX_CACHE_SIZE) {
+    for (const [k, v] of cache) {
+      if (v.exp <= now) cache.delete(k);
+    }
+    if (cache.size >= MAX_CACHE_SIZE) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey !== undefined) cache.delete(oldestKey);
+    }
+  }
+  cache.set(key, entry);
+}
 
 export const API_KEY_PATTERN = /^zm_sk_[a-zA-Z0-9_-]{16,96}$/;
 
@@ -193,12 +208,12 @@ export async function verifyUserToken(request, env, context) {
     const user = await kv.get(`user:${token}`, { type: 'json' });
     if (user && user.status === 'active') {
       const successRes = { ok: true, user };
-      TOKEN_CACHE.set(token, { result: successRes, exp: Date.now() + CACHE_TTL_MS });
+      setBoundedCache(TOKEN_CACHE, token, { result: successRes, exp: Date.now() + CACHE_TTL_MS });
       return successRes;
     }
 
     const failRes = { ok: false, status: 401, error: '访问口令无效或已被禁用' };
-    TOKEN_CACHE.set(token, { result: failRes, exp: Date.now() + 10000 }); // 10秒短缓存防御暴力轮询
+    setBoundedCache(TOKEN_CACHE, token, { result: failRes, exp: Date.now() + 10000 }); // 10秒短缓存防御暴力轮询
     return failRes;
   } catch (err) {
     return { ok: false, status: 500, error: 'KV 数据库查询异常', detail: String(err && err.message) };
@@ -237,12 +252,12 @@ export async function verifyApiKeyValue(rawKey, env, context) {
           createdAt: record.createdAt,
         }
       };
-      APIKEY_CACHE.set(key, { result: successRes, exp: Date.now() + CACHE_TTL_MS });
+      setBoundedCache(APIKEY_CACHE, key, { result: successRes, exp: Date.now() + CACHE_TTL_MS });
       return successRes;
     }
 
     const failRes = { ok: false, status: 401, error: 'API key is invalid or revoked' };
-    APIKEY_CACHE.set(key, { result: failRes, exp: Date.now() + 10000 });
+    setBoundedCache(APIKEY_CACHE, key, { result: failRes, exp: Date.now() + 10000 });
     return failRes;
   } catch (err) {
     return { ok: false, status: 500, error: 'KV 数据库查询异常', detail: String(err && err.message) };

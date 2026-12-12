@@ -30,7 +30,9 @@ function getHeader(request, name) {
   if (typeof request.headers.get === 'function') {
     return request.headers.get(name) || request.headers.get(name.toLowerCase()) || '';
   }
-  return request.headers[name] || request.headers[name.toLowerCase()] || '';
+  const lower = name.toLowerCase();
+  const key = Object.keys(request.headers).find((k) => k.toLowerCase() === lower);
+  return key ? request.headers[key] || '' : '';
 }
 
 function extractClientApiKey(request) {

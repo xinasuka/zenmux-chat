@@ -1,6 +1,6 @@
 // cloud-functions/api/images-worker.js
 // 在 EdgeOne Cloud Functions (云函数容器沙箱) 上执行长耗时文生图扩散算法 (/api/images-worker)。
-// 运行于中心机房 Node.js 22 容器环境，享有 300 秒超长物理时限，受 Edge Gatekeeper 保护，零 KV 依赖。
+// 运行于中心机房 Node.js 22 容器环境，享有 120 秒物理时限，受 Edge Gatekeeper 保护，零 KV 依赖。
 
 const UPSTREAM_OPENAI = 'https://zenmux.ai/api/v1/images/generations';
 const UPSTREAM_VERTEX_BASE = 'https://zenmux.ai/api/vertex-ai/v1/publishers';
@@ -253,6 +253,15 @@ function mapSizeToAspectRatio(size) {
 }
 
 
+function timingSafeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let out = 0;
+  for (let i = 0; i < a.length; i++) {
+    out |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return out === 0;
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -302,7 +311,7 @@ export async function onRequestPost(context) {
     const expectedSecret = (env.ADMIN_TOKEN ? String(env.ADMIN_TOKEN).trim() : '') 
       || (env.ZENMUX_API_KEY ? String(env.ZENMUX_API_KEY).trim() : 'zenmux-internal-gatekeeper');
 
-    if (!expectedSecret || internalSecret !== expectedSecret) {
+    if (!expectedSecret || !timingSafeEqual(internalSecret, expectedSecret)) {
       return json({ error: '禁止直接调用内部生图计算容器 (Forbidden: Internal Worker Only)' }, 403);
     }
 

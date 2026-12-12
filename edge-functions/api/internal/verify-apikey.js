@@ -1,5 +1,5 @@
 // edge-functions/api/internal/verify-apikey.js
-// Internal EdgeOne KV verifier for out-of-band authentication from Cloud Functions.
+// Internal EdgeOne KV verifier for out-of-band authentication from Agents Runtime.
 // Protected by X-Internal-Secret so external clients cannot probe KV directly.
 
 import { CORS, getInternalSecret, json, timingSafeEqual, verifyApiKeyValue } from '../_auth.js';

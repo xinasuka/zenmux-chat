@@ -75,7 +75,7 @@ export async function onRequestPost(context) {
     }
 
     // 统一门禁鉴权：通过 EdgeOne KV 校验 8 位用户口令
-    const auth = await verifyUserToken(request, env);
+    const auth = await verifyUserToken(request, env, context);
     if (!auth.ok) {
       return json({ error: auth.error }, auth.status);
     }
