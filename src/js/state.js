@@ -1,7 +1,7 @@
 // js/state.js
 // Centralized state, DOM element selectors, LocalStorage keys, and core utilities.
 
-export const APP_VERSION = '2.25.3';
+export const APP_VERSION = '2.26.0';
 
 export const LS = {
   cur: 'zm.current',
