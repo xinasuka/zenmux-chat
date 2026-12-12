@@ -79,6 +79,85 @@ const ALL_PLUGINS = [
     }
   },
   {
+    id: 'wsa_search',
+    name: { zh: '元宝搜索', en: 'Yuanbao Search' },
+    provider: 'Tencent WSA',
+    category: 'search',
+    icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><path d="M11 7v4l2.5 1.5"></path></svg>`,
+    description: {
+      zh: '腾讯云元宝联网搜索 (WSA SearchPro)，高质量检索中文与全网实时网页内容',
+      en: 'Tencent Cloud Yuanbao Search (WSA SearchPro) for real-time Chinese and global web retrieval'
+    },
+    defaultEnabled: false,
+    toolSchema: {
+      type: 'function',
+      function: {
+        name: 'wsa_search',
+        description: 'Search the live internet using Tencent Cloud Yuanbao Search (WSA SearchPro). Especially effective for Chinese web content, domestic facts, official documentation, and real-time general web retrieval.',
+        parameters: {
+          type: 'object',
+          properties: {
+            query: {
+              type: 'string',
+              description: 'Targeted search query string.'
+            },
+            freshness: {
+              type: 'string',
+              description: 'Optional time filter constraint such as d1-d30 (days), m1-m12 (months), or y1-y5 (years).'
+            },
+            site: {
+              type: 'string',
+              description: 'Optional domain filter (e.g. qq.com) or exclusion (e.g. exclude:example.com).'
+            }
+          },
+          required: ['query']
+        }
+      }
+    },
+    async execute(args, token) {
+      const query = (args && args.query) ? String(args.query).trim() : '';
+      const count = getSearchCountByDepth(state.searchDepth);
+      const body = { query, max_results: count };
+      if (args && args.freshness) body.freshness = String(args.freshness).trim();
+      if (args && args.site) body.site = String(args.site).trim();
+
+      const res = await fetch('/api/plugins/wsa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
+        body: JSON.stringify(body)
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || (j && j.error)) {
+        throw new Error((j && j.error) || ('HTTP ' + res.status));
+      }
+      return {
+        query,
+        results: Array.isArray(j.results) ? j.results : []
+      };
+    },
+    formatToolResult(data) {
+      const results = (data && data.results) || [];
+      if (!results.length) return 'No relevant web content found via Yuanbao Search. Please answer based on existing knowledge and inform the user that search returned no matching results.';
+      const items = results.map((r, idx) => {
+        const domain = r.site || getHostname(r.url);
+        const dateLine = r.date ? `\nDate: ${r.date}` : '';
+        return `[${idx + 1}] "${r.title}"${domain ? ` (${domain})` : ''}\nURL: ${r.url}${dateLine}\nSnippet: ${(r.snippet || '').trim()}`;
+      }).join('\n\n');
+      return `Here are the real-time search results retrieved via Yuanbao Search (Tencent WSA):\n\n${items}\n\nPlease synthesize an answer based on the above information, citing sources using [1], [2] format.`;
+    },
+    formatCoTMarker(args, data) {
+      const query = (data && data.query) || (args && args.query) || '';
+      const count = (data && data.results) ? data.results.length : 0;
+      if (state && state.lang === 'en') {
+        return `\n\n> ✦ **Yuanbao Search**: \`${query}\` (${count} web references retrieved)\n\n`;
+      }
+      return `\n\n> ✦ **元宝搜索**：\`${query}\` (获取到 ${count} 个网页参考资料)\n\n`;
+    },
+    getSources(data) {
+      return (data && data.results) || [];
+    }
+  },
+  {
     id: 'web_extract',
     name: { zh: '深度网页抓取', en: 'Deep Web Extract' },
     provider: 'Firecrawl v2',

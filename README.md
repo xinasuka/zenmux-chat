@@ -23,6 +23,7 @@
 * **Direct Access Everywhere**: High-speed, stable connections across global and mainland networks without proxy configuration.
 * **Modular Plugin & Tool Ecosystem**: Toggle specialized tools dynamically:
   - **Live Web Search** (AnySearch)
+  - **Yuanbao Search** (Tencent Cloud WSA SearchPro real-time web retrieval)
   - **Deep Web Extraction** (Firecrawl v2 for dynamic React and SPA sites)
   - **Semantic Scholar** (200M+ academic papers and citation graph)
   - **OpenAlex Knowledge Base** (250M+ global scientific works, DOI and open-access PDFs)
@@ -63,6 +64,7 @@ git clone https://github.com/xinasuka/zenmux-chat.git
    - `ZENMUX_API_KEY`: Your API Key from [ZenMux](https://zenmux.ai).
    - `HERENOW_API_KEY` *(Optional)*: Your API Key from [here.now](https://here.now) for publishing one-click shareable conversation snapshot web pages.
    - `ANYSEARCH_API_KEY` *(Optional)*: Your API Key from AnySearch for real-time web search.
+   - `WSA_API_KEY` *(Optional)*: Your API Key from Tencent Cloud Yuanbao Search (WSA) for real-time web retrieval.
    - `FIRECRAWL_API_KEY` *(Optional)*: Your API Key from [Firecrawl](https://firecrawl.dev) for deep React/SPA webpage extraction.
    - `FINNHUB_API_KEY` *(Optional)*: Your API Key from [Finnhub.io](https://finnhub.io) for US/global stock quotes.
    - `OPENALEX_API_KEY` *(Optional)*: For enhanced OpenAlex academic search rate limits.
@@ -100,6 +102,7 @@ git clone https://github.com/xinasuka/zenmux-chat.git
 1. **高速直连**：腾讯云全球边缘节点加速，告别繁琐的网络代理配置。
 2. **可插拔插件工具库**：支持随心开启或关闭专属扩展工具：
    - **实时全网搜索** (AnySearch)
+   - **元宝搜索** (腾讯云 WSA SearchPro 高质量中文与全网实时搜索)
    - **深度网页抓取** (Firecrawl v2 解析 React/SPA 动态站点)
    - **Semantic Scholar 文献检索** (检索 2 亿+ 论文与引用)
    - **OpenAlex 学术智库** (检索 2.5 亿+ 全球开放科研作品与 DOI)
@@ -133,6 +136,7 @@ git clone https://github.com/xinasuka/zenmux-chat.git
    - `ZENMUX_API_KEY`：[ZenMux.ai](https://zenmux.ai) 平台的 API Key。
    - `HERENOW_API_KEY`（可选）：[here.now](https://here.now) 平台的 API Key，用于开启一键发布对话快照在线分享网页。
    - `ANYSEARCH_API_KEY`（可选）：联网检索服务的 API Key。
+   - `WSA_API_KEY`（可选）：腾讯云元宝搜索 (WSA) 服务的 API Key。
    - `FIRECRAWL_API_KEY`（可选）：[Firecrawl](https://firecrawl.dev) 深度网页抓取服务的 API Key。
    - `FINNHUB_API_KEY`（可选）：[Finnhub.io](https://finnhub.io) 美股与股票行情 API Key。
    - `OPENALEX_API_KEY`（可选）：OpenAlex 学术检索 API Key。
