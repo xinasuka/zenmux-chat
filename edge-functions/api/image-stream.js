@@ -17,7 +17,7 @@ function json(obj, status = 200) {
   });
 }
 
-import { verifyUserToken } from './_auth.js';
+import { upstreamFetch, verifyUserToken } from './_auth.js';
 
 export function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
@@ -40,7 +40,7 @@ export async function onRequestGet(context) {
     }
 
     // 从上游对象存储/CDN拉取二进制图像流
-    const upstreamRes = await fetch(target, {
+    const upstreamRes = await upstreamFetch(target, {
       headers: {
         'User-Agent': 'ZenMux-Chat-ImageStream/2.16 (contact@zenmux.ai)',
         'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',

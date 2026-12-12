@@ -17,7 +17,7 @@ function json(obj, status = 200) {
   });
 }
 
-import { verifyUserToken } from './_auth.js';
+import { EDGE_TIMEOUTS, upstreamFetch, verifyUserToken } from './_auth.js';
 
 export function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
@@ -45,8 +45,8 @@ export async function onRequestGet(context) {
 
     // 并行拉取 OpenAI 与 Vertex AI 双协议模型目录，防御性容灾
     const [v1Settled, vertexSettled] = await Promise.allSettled([
-      fetch(UPSTREAM_V1, { headers }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`v1: ${r.status}`)))),
-      fetch(UPSTREAM_VERTEX, { headers }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`vertex: ${r.status}`)))),
+      upstreamFetch(UPSTREAM_V1, { headers }, EDGE_TIMEOUTS.short).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`v1: ${r.status}`)))),
+      upstreamFetch(UPSTREAM_VERTEX, { headers }, EDGE_TIMEOUTS.short).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`vertex: ${r.status}`)))),
     ]);
 
     const v1Data = (v1Settled.status === 'fulfilled' && v1Settled.value && v1Settled.value.data) || [];

@@ -4,7 +4,7 @@
 // (OpenAI TTS-1 / TTS-1-HD / Google Gemini TTS / Qwen-Audio TTS / Grok Voice TTS)，
 // 将高拟真二进制音频流直接透明传输至端侧播放。
 
-import { CORS, json, verifyUserToken } from './_auth.js';
+import { CORS, json, upstreamFetch, verifyUserToken } from './_auth.js';
 
 const UPSTREAM = 'https://zenmux.ai/api/v1/audio/speech';
 
@@ -111,7 +111,7 @@ export async function onRequestPost(context) {
     // 5. 反向代理至上游 ZenMux 语音合成模型集群
     let upstreamRes;
     try {
-      upstreamRes = await fetch(UPSTREAM, {
+      upstreamRes = await upstreamFetch(UPSTREAM, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,

@@ -2,7 +2,7 @@
 // 在 EdgeOne Pages 边缘节点上安全代理 AnySearch (api.anysearch.com)，实现全模型实时联网检索与 RAG 事实增强。
 // ANYSEARCH_API_KEY 存放于服务端 Secret 环境变量，受 ACCESS_TOKEN 统一鉴权保护。
 
-import { CORS, json, verifyUserToken } from '../_auth.js';
+import { CORS, json, upstreamFetch, verifyUserToken } from '../_auth.js';
 
 const ANYSEARCH_ENDPOINT = 'https://api.anysearch.com/v1/search';
 
@@ -45,7 +45,7 @@ export async function onRequestPost(context) {
 
     let searchRes;
     try {
-      searchRes = await fetch(ANYSEARCH_ENDPOINT, {
+      searchRes = await upstreamFetch(ANYSEARCH_ENDPOINT, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

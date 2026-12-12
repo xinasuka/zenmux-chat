@@ -2,7 +2,7 @@
 // 在 EdgeOne Pages 边缘节点上代理全球金融市场行情（加密货币、全球外汇换算、美股/全球股票）。
 // 加密货币（CoinGecko）与全球外汇（ExchangeRate-API）100% 免 Key 开箱即用；股票行情支持 Finnhub 免费 API Key。
 
-import { CORS, json, verifyUserToken } from '../_auth.js';
+import { CORS, EDGE_TIMEOUTS, json, upstreamFetch, verifyUserToken } from '../_auth.js';
 
 export function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
@@ -112,7 +112,7 @@ export async function onRequestPost(context) {
       }
 
       try {
-        const erRes = await fetch(`https://open.er-api.com/v6/latest/${base}`, {
+        const erRes = await upstreamFetch(`https://open.er-api.com/v6/latest/${base}`, {
           headers: { 'User-Agent': 'ZenMux-Chat-FinancePlugin/2.7' }
         });
         if (erRes.ok) {
@@ -147,7 +147,7 @@ export async function onRequestPost(context) {
       const cryptoCoinId = topCryptoId || TOP_CRYPTO_MAP[cleanQ] || 'bitcoin';
       try {
         const priceUrl = `https://api.coingecko.com/api/v3/simple/price?ids=${cryptoCoinId}&vs_currencies=usd,cny&include_24hr_change=true&include_market_cap=true&include_24hr_vol=true`;
-        const pRes = await fetch(priceUrl, {
+        const pRes = await upstreamFetch(priceUrl, {
           headers: { 'User-Agent': 'ZenMux-Chat-FinancePlugin/2.7', 'Accept': 'application/json' }
         });
         if (pRes.ok) {
@@ -188,8 +188,8 @@ export async function onRequestPost(context) {
       if (targetSymbol.length >= 1 && targetSymbol.length <= 6) {
         try {
           const [qRes, pRes] = await Promise.all([
-            fetch(`https://finnhub.io/api/v1/quote?symbol=${targetSymbol}&token=${finnhubKey}`),
-            fetch(`https://finnhub.io/api/v1/stock/profile2?symbol=${targetSymbol}&token=${finnhubKey}`)
+            upstreamFetch(`https://finnhub.io/api/v1/quote?symbol=${targetSymbol}&token=${finnhubKey}`),
+            upstreamFetch(`https://finnhub.io/api/v1/stock/profile2?symbol=${targetSymbol}&token=${finnhubKey}`, {}, EDGE_TIMEOUTS.short)
           ]);
 
           if (qRes.ok) {
@@ -207,15 +207,15 @@ export async function onRequestPost(context) {
       // 若未直接匹配，使用 Finnhub Search 搜索公司名称
       if (!quoteData) {
         try {
-          const sRes = await fetch(`https://finnhub.io/api/v1/search?q=${encodeURIComponent(query)}&token=${finnhubKey}`);
+          const sRes = await upstreamFetch(`https://finnhub.io/api/v1/search?q=${encodeURIComponent(query)}&token=${finnhubKey}`);
           if (sRes.ok) {
             const s = await sRes.json();
             const top = (s.result || []).find((item) => item.type === 'Common Stock' || !item.symbol.includes('.'));
             if (top && top.symbol) {
               targetSymbol = top.symbol;
               const [qRes, pRes] = await Promise.all([
-                fetch(`https://finnhub.io/api/v1/quote?symbol=${targetSymbol}&token=${finnhubKey}`),
-                fetch(`https://finnhub.io/api/v1/stock/profile2?symbol=${targetSymbol}&token=${finnhubKey}`)
+                upstreamFetch(`https://finnhub.io/api/v1/quote?symbol=${targetSymbol}&token=${finnhubKey}`),
+                upstreamFetch(`https://finnhub.io/api/v1/stock/profile2?symbol=${targetSymbol}&token=${finnhubKey}`, {}, EDGE_TIMEOUTS.short)
               ]);
               if (qRes.ok) {
                 const q = await qRes.json();
@@ -256,7 +256,7 @@ export async function onRequestPost(context) {
     // 5. 非股票匹配时的严格加密货币搜索（精确符号匹配，排除 nvidia-xstock 等包装代币假阳性）
     if (requestedType !== 'stock') {
       try {
-        const sRes = await fetch(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(query)}`, {
+        const sRes = await upstreamFetch(`https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(query)}`, {
           headers: { 'User-Agent': 'ZenMux-Chat-FinancePlugin/2.7', 'Accept': 'application/json' }
         });
         if (sRes.ok) {
@@ -265,7 +265,7 @@ export async function onRequestPost(context) {
           const match = (sData.coins || []).find((c) => c.symbol.toLowerCase() === cleanQ || c.id.toLowerCase() === cleanQ);
           if (match) {
             const pUrl = `https://api.coingecko.com/api/v3/simple/price?ids=${match.id}&vs_currencies=usd,cny&include_24hr_change=true&include_market_cap=true&include_24hr_vol=true`;
-            const pRes = await fetch(pUrl, {
+            const pRes = await upstreamFetch(pUrl, {
               headers: { 'User-Agent': 'ZenMux-Chat-FinancePlugin/2.7', 'Accept': 'application/json' }
             });
             if (pRes.ok) {
@@ -295,12 +295,12 @@ export async function onRequestPost(context) {
     // 5. 兜底查询：若未匹配特定资产，返回全球核心大盘资产速览 (BTC, ETH, 美元兑人民币)
     try {
       const [cryptoRes, erRes] = await Promise.all([
-        fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd,cny&include_24hr_change=true', {
+        upstreamFetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd,cny&include_24hr_change=true', {
           headers: { 'User-Agent': 'ZenMux-Chat-FinancePlugin/2.7' }
-        }).then((r) => r.ok ? r.json() : null).catch(() => null),
-        fetch('https://open.er-api.com/v6/latest/USD', {
+        }, EDGE_TIMEOUTS.short).then((r) => r.ok ? r.json() : null).catch(() => null),
+        upstreamFetch('https://open.er-api.com/v6/latest/USD', {
           headers: { 'User-Agent': 'ZenMux-Chat-FinancePlugin/2.7' }
-        }).then((r) => r.ok ? r.json() : null).catch(() => null)
+        }, EDGE_TIMEOUTS.short).then((r) => r.ok ? r.json() : null).catch(() => null)
       ]);
 
       return json({

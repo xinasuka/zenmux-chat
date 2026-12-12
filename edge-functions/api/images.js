@@ -3,7 +3,7 @@
 // 利用 _auth.js (EdgeOne KV: ZENMUX_CHAT + V8 Isolate 内存缓存) 在 <5ms 内完成用户口令校验与请求清洗，
 // 拦截所有非法请求，仅向内部 300 秒长耗时生图容器 (/api/images-worker) 转发合法流量。
 
-import { CORS, json, verifyUserToken } from './_auth.js';
+import { CORS, json, upstreamFetch, verifyUserToken } from './_auth.js';
 
 export function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
@@ -51,17 +51,10 @@ export async function onRequestPost(context) {
     }
 
     // 发起边缘至云函数容器的子请求，开启 300 秒长时保持通道
-    const workerRes = await fetch(workerUrl.toString(), {
+    const workerRes = await upstreamFetch(workerUrl.toString(), {
       method: 'POST',
       headers: forwardHeaders,
       body: bodyText,
-      eo: {
-        timeoutSetting: {
-          connectTimeout: 30000,
-          readTimeout: 300000,
-          writeTimeout: 30000
-        }
-      }
     });
 
     // 4. 将云函数的 SSE 心跳与流式响应无损透传给客户端

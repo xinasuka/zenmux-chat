@@ -9,6 +9,30 @@ export const CORS = {
   'Access-Control-Max-Age': '86400',
 };
 
+// EdgeOne fetch() defaults to 3s connect / 15s read; tiered profiles prevent premature timeouts.
+export const EDGE_TIMEOUTS = {
+  long: { connectTimeout: 30000, readTimeout: 300000, writeTimeout: 300000 },
+  short: { connectTimeout: 15000, readTimeout: 30000, writeTimeout: 30000 },
+};
+
+/**
+ * Execute an upstream fetch with EdgeOne eo.timeoutSetting applied while preserving caller options.
+ */
+export function upstreamFetch(url, init = {}, timeoutProfile = EDGE_TIMEOUTS.long) {
+  const existingEo = (init && init.eo) || {};
+  const existingTimeout = existingEo.timeoutSetting || {};
+  return fetch(url, {
+    ...init,
+    eo: {
+      ...existingEo,
+      timeoutSetting: {
+        ...timeoutProfile,
+        ...existingTimeout,
+      },
+    },
+  });
+}
+
 export function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
     status,

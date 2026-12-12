@@ -5,7 +5,7 @@
 const OPENALEX_ENDPOINT = 'https://api.openalex.org/works';
 const SELECT_FIELDS = 'id,doi,title,publication_year,cited_by_count,primary_location,open_access,authorships,abstract_inverted_index';
 
-import { CORS, json, verifyUserToken } from '../_auth.js';
+import { CORS, json, upstreamFetch, verifyUserToken } from '../_auth.js';
 
 function reconstructAbstract(invertedIndex) {
   if (!invertedIndex || typeof invertedIndex !== 'object') return '';
@@ -65,7 +65,7 @@ export async function onRequestPost(context) {
 
     let res;
     try {
-      res = await fetch(targetUrl, { method: 'GET', headers });
+      res = await upstreamFetch(targetUrl, { method: 'GET', headers });
     } catch (e) {
       return json({ error: '连接 OpenAlex 学术数据库失败', detail: String(e && e.message) }, 502);
     }

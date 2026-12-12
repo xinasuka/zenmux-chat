@@ -2,7 +2,7 @@
 // 在 EdgeOne Pages 边缘节点上代理 Wikimedia 官方 REST API，提供维基百科权威词条、概念定义与事实检索。
 // 100% 免费开源，无需任何 API Key，具备全局 CDN 高速缓存。
 
-import { CORS, json, verifyUserToken } from '../_auth.js';
+import { CORS, EDGE_TIMEOUTS, json, upstreamFetch, verifyUserToken } from '../_auth.js';
 
 export function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
@@ -61,7 +61,7 @@ export async function onRequestPost(context) {
     const searchUrl = `https://${lang}.wikipedia.org/w/rest.php/v1/search/page?q=${encodeURIComponent(query)}&limit=${limit}`;
     let searchRes;
     try {
-      searchRes = await fetch(searchUrl, { headers });
+      searchRes = await upstreamFetch(searchUrl, { headers });
     } catch (e) {
       return json({ error: '连接维基百科服务失败', detail: String(e && e.message) }, 502);
     }
@@ -87,7 +87,7 @@ export async function onRequestPost(context) {
     const entryPromises = pages.slice(0, 3).map(async (p) => {
       const summaryUrl = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(p.key || p.title)}`;
       try {
-        const sumRes = await fetch(summaryUrl, { headers });
+        const sumRes = await upstreamFetch(summaryUrl, { headers }, EDGE_TIMEOUTS.short);
         if (sumRes.ok) {
           const sum = await sumRes.json();
           return {

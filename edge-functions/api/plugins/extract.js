@@ -2,7 +2,7 @@
 // 在 EdgeOne Pages 边缘节点上安全代理 Firecrawl v2 (/v2/scrape)，实现深度网页内容解析与 React/SPA 动态站点抓取。
 // FIRECRAWL_API_KEY 存放于服务端 Secret 环境变量，受 ACCESS_TOKEN 统一鉴权保护。
 
-import { CORS, json, verifyUserToken } from '../_auth.js';
+import { CORS, json, upstreamFetch, verifyUserToken } from '../_auth.js';
 
 const FIRECRAWL_SCRAPE_ENDPOINT = 'https://api.firecrawl.dev/v2/scrape';
 const MAX_MARKDOWN_CHARS = 50000; // 50k 字符安全上限，保护模型上下文窗口
@@ -44,7 +44,7 @@ export async function onRequestPost(context) {
 
     let scrapeRes;
     try {
-      scrapeRes = await fetch(FIRECRAWL_SCRAPE_ENDPOINT, {
+      scrapeRes = await upstreamFetch(FIRECRAWL_SCRAPE_ENDPOINT, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

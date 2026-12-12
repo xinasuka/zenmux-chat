@@ -2,7 +2,7 @@
 // 在 EdgeOne Pages 边缘节点上代理 Semantic Scholar Graph API，实现学术论文、摘要及引用检索。
 // SEMANTIC_SCHOLAR_KEY 为可选 Secret 环境变量（未配置时使用官方公共限速额度）。
 
-import { CORS, json, verifyUserToken } from '../_auth.js';
+import { CORS, EDGE_TIMEOUTS, json, upstreamFetch, verifyUserToken } from '../_auth.js';
 
 const SCHOLAR_ENDPOINT = 'https://api.semanticscholar.org/graph/v1/paper/search';
 
@@ -53,7 +53,7 @@ export async function onRequestPost(context) {
     while (attempts <= maxRetries) {
       attempts++;
       try {
-        lastRes = await fetch(targetUrl, { method: 'GET', headers });
+        lastRes = await upstreamFetch(targetUrl, { method: 'GET', headers }, EDGE_TIMEOUTS.short);
       } catch (e) {
         lastErr = e;
         lastRes = null;

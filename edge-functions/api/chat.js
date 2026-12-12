@@ -18,7 +18,7 @@ function json(obj, status = 200) {
   });
 }
 
-import { verifyUserToken } from './_auth.js';
+import { upstreamFetch, verifyUserToken } from './_auth.js';
 
 export function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
@@ -56,7 +56,7 @@ export async function onRequestPost(context) {
 
     let upstream;
     try {
-      upstream = await fetch(UPSTREAM, {
+      upstream = await upstreamFetch(UPSTREAM, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,
@@ -95,7 +95,7 @@ export async function onRequestPost(context) {
 
       if (modified) {
         try {
-          const retryRes = await fetch(UPSTREAM, {
+          const retryRes = await upstreamFetch(UPSTREAM, {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${apiKey}`,

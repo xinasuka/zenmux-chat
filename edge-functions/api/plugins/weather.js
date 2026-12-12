@@ -4,7 +4,7 @@
 const GEOCODING_ENDPOINT = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST_ENDPOINT = 'https://api.open-meteo.com/v1/forecast';
 
-import { CORS, json, verifyUserToken } from '../_auth.js';
+import { CORS, json, upstreamFetch, verifyUserToken } from '../_auth.js';
 
 function decodeWmoCode(code) {
   const map = {
@@ -62,7 +62,7 @@ export async function onRequestPost(context) {
   // 2. 地理编码定位 (Geocoding)
   let geoRes;
   try {
-    geoRes = await fetch(`${GEOCODING_ENDPOINT}?name=${encodeURIComponent(location)}&count=1&language=zh&format=json`);
+    geoRes = await upstreamFetch(`${GEOCODING_ENDPOINT}?name=${encodeURIComponent(location)}&count=1&language=zh&format=json`);
   } catch (e) {
     return json({ error: '连接地理编码服务失败', detail: String(e && e.message) }, 502);
   }
@@ -82,7 +82,7 @@ export async function onRequestPost(context) {
 
   let weatherRes;
   try {
-    weatherRes = await fetch(weatherUrl);
+    weatherRes = await upstreamFetch(weatherUrl);
   } catch (e) {
     return json({ error: '连接气象预报服务失败', detail: String(e && e.message) }, 502);
   }

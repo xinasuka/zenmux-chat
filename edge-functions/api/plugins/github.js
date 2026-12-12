@@ -2,7 +2,7 @@
 // 在 EdgeOne Pages 边缘节点上代理 GitHub REST API，提供开源仓库详情检索与热门项目关键词搜索探索。
 // GITHUB_TOKEN 为可选 Secret 环境变量（配置后可获得 5,000 次/小时高配额）。
 
-import { CORS, json, verifyUserToken } from '../_auth.js';
+import { CORS, EDGE_TIMEOUTS, json, upstreamFetch, verifyUserToken } from '../_auth.js';
 
 const GITHUB_API_BASE = 'https://api.github.com';
 
@@ -50,14 +50,14 @@ export async function onRequestPost(context) {
   if (isDirectRepo) {
     const repoPath = match[1].replace(/\.git$/i, '');
     try {
-      const repoRes = await fetch(`${GITHUB_API_BASE}/repos/${repoPath}`, { headers });
+      const repoRes = await upstreamFetch(`${GITHUB_API_BASE}/repos/${repoPath}`, { headers });
       if (repoRes.ok) {
         const data = await repoRes.json();
 
         // 尝试拉取最新 Release
         let releaseTag = '暂无发布版本';
         try {
-          const relRes = await fetch(`${GITHUB_API_BASE}/repos/${repoPath}/releases/latest`, { headers });
+          const relRes = await upstreamFetch(`${GITHUB_API_BASE}/repos/${repoPath}/releases/latest`, { headers }, EDGE_TIMEOUTS.short);
           if (relRes.ok) {
             const relData = await relRes.json();
             if (relData && relData.tag_name) {
@@ -94,7 +94,7 @@ export async function onRequestPost(context) {
     // 处理通用搜索词（支持自动补充 stars 排序）
     const searchUrl = `${GITHUB_API_BASE}/search/repositories?q=${encodeURIComponent(query)}&sort=stars&order=desc&per_page=${limit}`;
 
-    const searchRes = await fetch(searchUrl, { headers });
+    const searchRes = await upstreamFetch(searchUrl, { headers });
     if (!searchRes.ok) {
       const detail = await searchRes.text().catch(() => '');
       if (searchRes.status === 403) {

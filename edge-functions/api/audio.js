@@ -3,7 +3,7 @@
 // 接收端侧 VAD 降噪切除后的 Base64 音频，通过 EdgeOne KV (ZENMUX_CHAT) 统一鉴权后，
 // 安全反向代理至 ZenMux ASR 语音模型集群 (Doubao-Seed-ASR / MiMo / Qwen / Whisper)。
 
-import { CORS, json, verifyUserToken } from './_auth.js';
+import { CORS, json, upstreamFetch, verifyUserToken } from './_auth.js';
 
 const UPSTREAM = 'https://zenmux.ai/api/v1/audio/transcriptions';
 
@@ -64,7 +64,7 @@ export async function onRequestPost(context) {
     // 5. 转发上游 ZenMux ASR 语音模型集群
     let upstreamRes;
     try {
-      upstreamRes = await fetch(UPSTREAM, {
+      upstreamRes = await upstreamFetch(UPSTREAM, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,

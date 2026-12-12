@@ -2,7 +2,7 @@
 // 在 EdgeOne Pages 边缘节点上代理 NewsAPI (newsapi.org)，提供全球主流媒体的实时新闻、头条快讯与时事动态检索。
 // NEWSAPI_KEY 为服务端 Secret 环境变量。
 
-import { CORS, json, verifyUserToken } from '../_auth.js';
+import { CORS, json, upstreamFetch, verifyUserToken } from '../_auth.js';
 
 const NEWSAPI_ENDPOINT = 'https://newsapi.org/v2/everything';
 
@@ -50,7 +50,7 @@ export async function onRequestPost(context) {
 
     let newsRes;
     try {
-      newsRes = await fetch(targetUrl, {
+      newsRes = await upstreamFetch(targetUrl, {
         method: 'GET',
         headers: {
           'X-Api-Key': apiKey,

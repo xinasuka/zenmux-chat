@@ -3,7 +3,7 @@
 // Features: Zero-client credential exposure, EdgeOne KV user authentication,
 // proactive FIFO quota rotation (500 sites ceiling), and 3-step atomic publishing.
 
-import { CORS, json, verifyUserToken } from './_auth.js';
+import { CORS, EDGE_TIMEOUTS, json, upstreamFetch, verifyUserToken } from './_auth.js';
 
 const HERENOW_API_BASE = 'https://here.now/api/v1';
 const USER_AGENT = 'ZenMux-Chat-Share/2.22 (contact@zenmux.ai)';
@@ -19,14 +19,14 @@ export function onRequestOptions() {
  */
 async function enforceFifoEviction(apiKey) {
   try {
-    const listRes = await fetch(`${HERENOW_API_BASE}/publishes`, {
+    const listRes = await upstreamFetch(`${HERENOW_API_BASE}/publishes`, {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
         'User-Agent': USER_AGENT,
         'X-HereNow-Client': CLIENT_IDENTIFIER,
       },
-    });
+    }, EDGE_TIMEOUTS.short);
 
     if (!listRes.ok) return;
 
@@ -46,14 +46,14 @@ async function enforceFifoEviction(apiKey) {
 
       await Promise.allSettled(
         targets.map((item) =>
-          fetch(`${HERENOW_API_BASE}/publish/${encodeURIComponent(item.slug)}`, {
+          upstreamFetch(`${HERENOW_API_BASE}/publish/${encodeURIComponent(item.slug)}`, {
             method: 'DELETE',
             headers: {
               'Authorization': `Bearer ${apiKey}`,
               'User-Agent': USER_AGENT,
               'X-HereNow-Client': CLIENT_IDENTIFIER,
             },
-          })
+          }, EDGE_TIMEOUTS.short)
         )
       );
     }
@@ -136,7 +136,7 @@ export async function onRequestPost(context) {
         : `${HERENOW_API_BASE}/publish`;
       const stageMethod = isUpdate ? 'PUT' : 'POST';
 
-      const stageRes = await fetch(stageEndpoint, {
+      const stageRes = await upstreamFetch(stageEndpoint, {
         method: stageMethod,
         headers: {
           'Authorization': `Bearer ${apiKey}`,
@@ -195,7 +195,7 @@ export async function onRequestPost(context) {
       }
 
       const finalizeUrl = `${HERENOW_API_BASE}/publish/${encodeURIComponent(slug.trim())}/finalize`;
-      const finalizeRes = await fetch(finalizeUrl, {
+      const finalizeRes = await upstreamFetch(finalizeUrl, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${apiKey}`,
@@ -275,7 +275,7 @@ export async function onRequestDelete(context) {
       return json({ error: '缺少必需的 slug 参数' }, 400);
     }
 
-    const delRes = await fetch(`${HERENOW_API_BASE}/publish/${encodeURIComponent(slug)}`, {
+    const delRes = await upstreamFetch(`${HERENOW_API_BASE}/publish/${encodeURIComponent(slug)}`, {
       method: 'DELETE',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
