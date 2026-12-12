@@ -5,5 +5,10 @@
   "nodeVersion": "22.11.0",
   "cloudFunctions": {
     "maxDuration": 120
+  },
+  "agents": {
+    "dir": "agents",
+    "timeout": 1800,
+    "idleTimeout": 180
   }
 }

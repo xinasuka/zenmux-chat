@@ -1,5 +1,5 @@
-// cloud-functions/v1/chat/completions.js
-// EdgeOne Cloud Function (Node.js 22, 6 MB payload ceiling, zero direct KV dependency).
+// agents/v1/chat/completions.js
+// EdgeOne Makers Agents Runtime (Node.js 22, up to 1800s single-turn timeout, session-sticky warm container).
 // Exposes an OpenAI-compatible POST /v1/chat/completions proxy for external BYOK clients,
 // delegating API key verification out-of-band to /api/internal/verify-apikey.
 
@@ -11,7 +11,7 @@ const INVALID_CACHE_TTL_MS = 5 * 1000;
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization, x-api-key, Content-Type, Accept',
+  'Access-Control-Allow-Headers': 'Authorization, x-api-key, Content-Type, Accept, Makers-Conversation-Id',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -181,7 +181,7 @@ export async function onRequestPost(context) {
   try {
     const { request, env } = context;
 
-    // 1. Validate client API key presence and format before invoking Edge auth RPC
+    // 1. Defense-in-depth validation (middleware performs early edge reject)
     const clientKey = extractClientApiKey(request);
     if (!clientKey) {
       return openaiError('Missing API key in Authorization Bearer or x-api-key header.', 'authentication_error', 'invalid_api_key', 401);
@@ -205,7 +205,7 @@ export async function onRequestPost(context) {
       return openaiError('Server upstream API key is not configured.', 'server_error', 'missing_upstream_key', 500);
     }
 
-    // 4. Read raw request body verbatim (supports up to 6 MB multimodal/context payloads)
+    // 4. Read raw request body verbatim (supports multimodal/long-context payloads)
     const bodyBuf = await request.arrayBuffer();
     if (!bodyBuf || bodyBuf.byteLength === 0) {
       return openaiError('Request body must not be empty.', 'invalid_request_error', 'empty_body', 400);
