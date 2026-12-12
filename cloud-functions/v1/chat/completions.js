@@ -38,57 +38,139 @@ function getInternalSecret(env) {
     || (env && env.ZENMUX_API_KEY ? String(env.ZENMUX_API_KEY).trim() : 'zenmux-internal-gatekeeper');
 }
 
+const CANONICAL_ORIGIN = 'https://zenchat.cc.cd';
+
+function getHeader(request, name) {
+  if (!request || !request.headers) return '';
+  if (typeof request.headers.get === 'function') {
+    return request.headers.get(name) || request.headers.get(name.toLowerCase()) || '';
+  }
+  return request.headers[name] || request.headers[name.toLowerCase()] || '';
+}
+
+function isInternalOrLocalHost(host) {
+  if (!host) return true;
+  const hostname = String(host).split(',')[0].trim().split(':')[0].toLowerCase();
+  if (!hostname) return true;
+  return hostname === 'localhost'
+    || hostname === '127.0.0.1'
+    || hostname === '0.0.0.0'
+    || hostname === '::1'
+    || hostname.endsWith('.tencentcs.com')
+    || hostname.endsWith('.internal');
+}
+
+function resolveEdgeOriginCandidates(request, env) {
+  const candidates = [];
+  const pushOrigin = (raw) => {
+    if (!raw || typeof raw !== 'string') return;
+    const trimmed = raw.trim().replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(trimmed)) return;
+    try {
+      const parsed = new URL(trimmed);
+      if (!isInternalOrLocalHost(parsed.host) && !candidates.includes(parsed.origin)) {
+        candidates.push(parsed.origin);
+      }
+    } catch (_) {}
+  };
+
+  if (env) {
+    pushOrigin(env.PUBLIC_ORIGIN);
+    pushOrigin(env.SITE_URL);
+  }
+
+  const rawProto = getHeader(request, 'x-forwarded-proto').split(',')[0].trim().toLowerCase();
+  const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
+  for (const hName of ['x-forwarded-host', 'x-original-host', 'host']) {
+    const rawHost = getHeader(request, hName).split(',')[0].trim();
+    if (rawHost && !isInternalOrLocalHost(rawHost)) {
+      pushOrigin(`${proto}://${rawHost}`);
+    }
+  }
+
+  try {
+    if (request && request.url) {
+      pushOrigin(new URL(request.url).origin);
+    }
+  } catch (_) {}
+
+  if (!candidates.includes(CANONICAL_ORIGIN)) {
+    candidates.push(CANONICAL_ORIGIN);
+  }
+
+  return candidates;
+}
+
 function extractClientApiKey(request) {
-  const authHeader = request.headers.get('authorization') || '';
+  const authHeader = getHeader(request, 'Authorization');
   const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
   if (bearerMatch) return bearerMatch[1].trim();
-  const xApiKey = request.headers.get('x-api-key');
+  const xApiKey = getHeader(request, 'x-api-key');
   return xApiKey ? xApiKey.trim() : '';
 }
 
-async function verifyClientKeyOutOfBand(clientKey, requestUrl, env) {
+async function verifyClientKeyOutOfBand(clientKey, request, env) {
   const cached = LOCAL_AUTH_CACHE.get(clientKey);
   if (cached && cached.exp > Date.now()) {
     return cached.result;
   }
 
-  const verifyUrl = new URL('/api/internal/verify-apikey', requestUrl);
-  let res;
-  try {
-    res = await fetch(verifyUrl.toString(), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Internal-Secret': getInternalSecret(env),
-      },
-      body: JSON.stringify({ apiKey: clientKey }),
-    });
-  } catch (err) {
-    return { ok: false, status: 503, message: 'Authentication service unavailable' };
+  const origins = resolveEdgeOriginCandidates(request, env);
+  const internalSecret = getInternalSecret(env);
+  let lastFailureDetail = 'No reachable auth endpoint';
+
+  for (const origin of origins) {
+    const verifyUrl = `${origin}/api/internal/verify-apikey`;
+    let res;
+    try {
+      res = await fetch(verifyUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Internal-Secret': internalSecret,
+        },
+        body: JSON.stringify({ apiKey: clientKey }),
+      });
+    } catch (err) {
+      lastFailureDetail = `network error contacting auth endpoint (${String(err && err.message ? err.message : err)})`;
+      continue;
+    }
+
+    const rawText = await res.text().catch(() => '');
+    let data = null;
+    try {
+      data = rawText ? JSON.parse(rawText) : null;
+    } catch (_) {
+      data = null;
+    }
+
+    // Definitive client auth rejection from JSON verifier
+    if (data && typeof data === 'object' && (res.status === 401 || (res.status === 200 && data.ok === false))) {
+      const failRes = {
+        ok: false,
+        status: 401,
+        message: data.error || 'API key is invalid or revoked.',
+      };
+      LOCAL_AUTH_CACHE.set(clientKey, { result: failRes, exp: Date.now() + INVALID_CACHE_TTL_MS });
+      return failRes;
+    }
+
+    if (res.ok && data && data.ok === true) {
+      const okRes = { ok: true, keyMeta: data.keyMeta };
+      LOCAL_AUTH_CACHE.set(clientKey, { result: okRes, exp: Date.now() + VALID_CACHE_TTL_MS });
+      return okRes;
+    }
+
+    // Non-JSON / 404 / 403 / 5xx: record status and try next candidate origin
+    lastFailureDetail = `auth endpoint returned HTTP ${res.status}`;
   }
 
-  const data = await res.json().catch(() => null);
-  if (res.status >= 500) {
-    return {
-      ok: false,
-      status: 503,
-      message: (data && data.error) || 'Authentication service error',
-    };
-  }
-
-  if (!res.ok || !data || !data.ok) {
-    const failRes = {
-      ok: false,
-      status: 401,
-      message: (data && data.error) || 'Invalid API key provided.',
-    };
-    LOCAL_AUTH_CACHE.set(clientKey, { result: failRes, exp: Date.now() + INVALID_CACHE_TTL_MS });
-    return failRes;
-  }
-
-  const okRes = { ok: true, keyMeta: data.keyMeta };
-  LOCAL_AUTH_CACHE.set(clientKey, { result: okRes, exp: Date.now() + VALID_CACHE_TTL_MS });
-  return okRes;
+  return {
+    ok: false,
+    status: 503,
+    code: 'auth_service_error',
+    message: `Authentication service error (${lastFailureDetail}).`,
+  };
 }
 
 export function onRequestOptions() {
@@ -99,17 +181,20 @@ export async function onRequestPost(context) {
   try {
     const { request, env } = context;
 
-    // 1. Validate client API key format before invoking Edge auth RPC
+    // 1. Validate client API key presence and format before invoking Edge auth RPC
     const clientKey = extractClientApiKey(request);
-    if (!clientKey || !API_KEY_PATTERN.test(clientKey)) {
-      return openaiError('Invalid API key provided.', 'authentication_error', 'invalid_api_key', 401);
+    if (!clientKey) {
+      return openaiError('Missing API key in Authorization Bearer or x-api-key header.', 'authentication_error', 'invalid_api_key', 401);
+    }
+    if (!API_KEY_PATTERN.test(clientKey)) {
+      return openaiError('Invalid API key format.', 'authentication_error', 'invalid_api_key', 401);
     }
 
     // 2. Out-of-band Edge Function KV verification
-    const auth = await verifyClientKeyOutOfBand(clientKey, request.url, env);
+    const auth = await verifyClientKeyOutOfBand(clientKey, request, env);
     if (!auth.ok) {
       if (auth.status === 503) {
-        return openaiError(auth.message, 'server_error', 'auth_unavailable', 503);
+        return openaiError(auth.message, 'server_error', auth.code || 'auth_service_error', 503);
       }
       return openaiError(auth.message, 'authentication_error', 'invalid_api_key', 401);
     }
