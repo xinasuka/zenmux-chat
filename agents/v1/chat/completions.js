@@ -45,7 +45,58 @@ function getHeader(request, name) {
   if (typeof request.headers.get === 'function') {
     return request.headers.get(name) || request.headers.get(name.toLowerCase()) || '';
   }
-  return request.headers[name] || request.headers[name.toLowerCase()] || '';
+  const lower = name.toLowerCase();
+  const key = Object.keys(request.headers).find((k) => k.toLowerCase() === lower);
+  return key ? request.headers[key] || '' : '';
+}
+
+/**
+ * Normalize Web Fetch Request or synthetic EdgeOne Agents Runtime request bodies
+ * into a Uint8Array for transparent upstream forwarding.
+ */
+async function readRequestBodyBytes(request) {
+  if (!request) return new Uint8Array(0);
+  if (typeof request.arrayBuffer === 'function') {
+    return new Uint8Array(await request.arrayBuffer());
+  }
+  if (typeof request.text === 'function') {
+    return new TextEncoder().encode(await request.text());
+  }
+  const b = request.body;
+  if (b == null) return new Uint8Array(0);
+  if (b instanceof ArrayBuffer) return new Uint8Array(b);
+  if (ArrayBuffer.isView(b)) return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+  if (typeof b === 'string') return new TextEncoder().encode(b);
+  if (typeof b.getReader === 'function') {
+    const reader = b.getReader();
+    const chunks = [];
+    const encoder = new TextEncoder();
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value == null) continue;
+      const chunk =
+        value instanceof Uint8Array
+          ? value
+          : typeof value === 'string'
+            ? encoder.encode(value)
+            : ArrayBuffer.isView(value)
+              ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+              : new Uint8Array(value);
+      chunks.push(chunk);
+      total += chunk.byteLength;
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    return merged;
+  }
+  if (typeof b === 'object') return new TextEncoder().encode(JSON.stringify(b));
+  return new TextEncoder().encode(String(b));
 }
 
 function isInternalOrLocalHost(host) {
@@ -205,8 +256,8 @@ export async function onRequestPost(context) {
       return openaiError('Server upstream API key is not configured.', 'server_error', 'missing_upstream_key', 500);
     }
 
-    // 4. Read raw request body verbatim (supports multimodal/long-context payloads)
-    const bodyBuf = await request.arrayBuffer();
+    // 4. Read raw request body verbatim (supports both Web Request and synthetic Agents Runtime request)
+    const bodyBuf = await readRequestBodyBytes(request);
     if (!bodyBuf || bodyBuf.byteLength === 0) {
       return openaiError('Request body must not be empty.', 'invalid_request_error', 'empty_body', 400);
     }
@@ -214,8 +265,8 @@ export async function onRequestPost(context) {
     // 5. Forward transparently to ZenMux OpenAI Chat Completions endpoint
     const upstreamHeaders = {
       Authorization: `Bearer ${zenmuxApiKey}`,
-      'Content-Type': request.headers.get('content-type') || 'application/json',
-      Accept: request.headers.get('accept') || '*/*',
+      'Content-Type': getHeader(request, 'content-type') || 'application/json',
+      Accept: getHeader(request, 'accept') || '*/*',
       'User-Agent': 'ZenMux-Chat-API-Gateway/1.0 (contact@zenmux.ai)',
     };
 
