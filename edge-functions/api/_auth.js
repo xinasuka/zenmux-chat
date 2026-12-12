@@ -42,7 +42,15 @@ export function json(obj, status = 200) {
 
 // V8 Isolate 内存缓存：60 秒极速放行，避免高频请求击穿 EdgeOne KV 读配额
 const TOKEN_CACHE = new Map();
+const APIKEY_CACHE = new Map();
 const CACHE_TTL_MS = 60 * 1000;
+
+export const API_KEY_PATTERN = /^zm_sk_[a-zA-Z0-9_-]{16,96}$/;
+
+export function getInternalSecret(env) {
+  return (env && env.ADMIN_TOKEN ? String(env.ADMIN_TOKEN).trim() : '')
+    || (env && env.ZENMUX_API_KEY ? String(env.ZENMUX_API_KEY).trim() : 'zenmux-internal-gatekeeper');
+}
 
 // 常量时间字符串比较（防御侧信道时序攻击）
 export function timingSafeEqual(a, b) {
@@ -70,12 +78,37 @@ export function generateToken(length = 8) {
   return result;
 }
 
+// 生成高熵外部 API 密钥 (zm_sk_<40 chars>, 使用无偏拒绝采样避免模偏差)
+export function generateApiKey(randomLen = 40) {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const maxUnbiased = 248; // 62 * 4 = 248
+  let out = '';
+  const buf = new Uint8Array(64);
+  while (out.length < randomLen) {
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < buf.length && out.length < randomLen; i++) {
+      if (buf[i] < maxUnbiased) {
+        out += chars[buf[i] % chars.length];
+      }
+    }
+  }
+  return `zm_sk_${out}`;
+}
+
 // 缓存主动失效（管理员禁用或删除口令时触发）
 export function invalidateTokenCache(token) {
   if (token) {
     TOKEN_CACHE.delete(String(token).trim());
   } else {
     TOKEN_CACHE.clear();
+  }
+}
+
+export function invalidateApiKeyCache(key) {
+  if (key) {
+    APIKEY_CACHE.delete(String(key).trim());
+  } else {
+    APIKEY_CACHE.clear();
   }
 }
 
@@ -166,6 +199,50 @@ export async function verifyUserToken(request, env, context) {
 
     const failRes = { ok: false, status: 401, error: '访问口令无效或已被禁用' };
     TOKEN_CACHE.set(token, { result: failRes, exp: Date.now() + 10000 }); // 10秒短缓存防御暴力轮询
+    return failRes;
+  } catch (err) {
+    return { ok: false, status: 500, error: 'KV 数据库查询异常', detail: String(err && err.message) };
+  }
+}
+
+// 外部 API 密钥鉴权：仅校验 apikey:* 命名空间，与网页 user:* 口令彻底隔离
+export async function verifyApiKeyValue(rawKey, env, context) {
+  const key = typeof rawKey === 'string' ? rawKey.trim() : '';
+  if (!key || !API_KEY_PATTERN.test(key)) {
+    return { ok: false, status: 401, error: 'Invalid API key format' };
+  }
+
+  const cached = APIKEY_CACHE.get(key);
+  if (cached && cached.exp > Date.now()) {
+    return cached.result;
+  }
+
+  const kv = getKV(context || env);
+  if (!kv) {
+    return {
+      ok: false,
+      status: 500,
+      error: '服务端未检测到 ZENMUX_CHAT KV 绑定。若刚在控制台完成绑定，请重新部署 Pages 项目使绑定生效。'
+    };
+  }
+
+  try {
+    const record = await kv.get(`apikey:${key}`, { type: 'json' });
+    if (record && record.status === 'active') {
+      const successRes = {
+        ok: true,
+        apiKey: {
+          name: record.name,
+          status: record.status,
+          createdAt: record.createdAt,
+        }
+      };
+      APIKEY_CACHE.set(key, { result: successRes, exp: Date.now() + CACHE_TTL_MS });
+      return successRes;
+    }
+
+    const failRes = { ok: false, status: 401, error: 'API key is invalid or revoked' };
+    APIKEY_CACHE.set(key, { result: failRes, exp: Date.now() + 10000 });
     return failRes;
   } catch (err) {
     return { ok: false, status: 500, error: 'KV 数据库查询异常', detail: String(err && err.message) };

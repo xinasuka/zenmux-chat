@@ -58,6 +58,19 @@
     <!-- 2. 仪表盘视窗 -->
     <div id="dashboard-view" class="dashboard-grid hidden">
 
+      <!-- 双页签切换栏 -->
+      <div class="admin-tabs" role="tablist">
+        <button type="button" class="admin-tab active" data-tab="users" role="tab" aria-selected="true">
+          网页访问口令
+        </button>
+        <button type="button" class="admin-tab" data-tab="apikeys" role="tab" aria-selected="false">
+          API 密钥 (OpenAI)
+        </button>
+      </div>
+
+      <!-- 页签 1：网页访问口令 -->
+      <div id="tab-users" class="tab-panel">
+
       <!-- 卡片：新建用户 -->
       <section class="panel-card">
         <div class="panel-header">
@@ -124,6 +137,106 @@
         </div>
       </section>
 
+      </div>
+
+      <!-- 页签 2：外部 OpenAI API 密钥 -->
+      <div id="tab-apikeys" class="tab-panel hidden">
+
+        <!-- 端点接入说明 -->
+        <section class="panel-card endpoint-banner">
+          <div class="panel-header" style="margin-bottom: 12px;">
+            <h2 class="panel-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="16 18 22 12 16 6"></polyline>
+                <polyline points="8 6 2 12 8 18"></polyline>
+              </svg>
+              OpenAI 兼容接入端点 (Chat Completions)
+            </h2>
+          </div>
+          <div class="endpoint-grid">
+            <div class="endpoint-item">
+              <span class="endpoint-label">Base URL (BYOK 客户端填写)</span>
+              <div class="endpoint-value-row">
+                <code id="api-base-url-display" class="endpoint-code">/v1</code>
+                <button type="button" id="copy-base-url-btn" class="btn-secondary btn-compact">复制</button>
+              </div>
+            </div>
+            <div class="endpoint-item">
+              <span class="endpoint-label">完整请求端点 (Endpoint)</span>
+              <div class="endpoint-value-row">
+                <code id="api-endpoint-display" class="endpoint-code">/v1/chat/completions</code>
+                <button type="button" id="copy-endpoint-btn" class="btn-secondary btn-compact">复制</button>
+              </div>
+            </div>
+          </div>
+          <div class="form-hint" style="margin-top: 10px;">
+            外部客户端需通过请求头 <code class="inline-code">Authorization: Bearer zm_sk_...</code> 鉴权（支持 6 MB 负载与流式 SSE）。网页 8 位口令与外部 API 密钥完全隔离。
+          </div>
+        </section>
+
+        <!-- 卡片：新建 API 密钥 -->
+        <section class="panel-card">
+          <div class="panel-header">
+            <h2 class="panel-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path>
+              </svg>
+              签发新 API 密钥
+            </h2>
+          </div>
+          <form id="create-apikey-form" class="create-form">
+            <input type="text" id="apikey-name-input" class="form-input" placeholder="输入客户端或用途备注（例如：Codex CLI / Cursor）" required maxlength="50">
+            <button type="submit" id="create-apikey-btn" class="btn-primary">生成 API 密钥</button>
+          </form>
+
+          <div id="new-apikey-callout" class="new-token-banner hidden">
+            <div class="new-token-meta">
+              <span class="new-token-label">新生成 API 密钥已写入 EdgeOne KV：</span>
+              <span id="new-apikey-display" class="new-token-val new-apikey-val">--------</span>
+            </div>
+            <button type="button" id="copy-new-apikey-btn" class="btn-secondary">一键复制密钥</button>
+          </div>
+        </section>
+
+        <!-- 卡片：API 密钥目录 -->
+        <section class="panel-card">
+          <div class="panel-header">
+            <h2 class="panel-title">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+              API 密钥目录
+              <span id="apikey-count-badge" class="badge-admin">0 个密钥</span>
+            </h2>
+            <button type="button" id="refresh-apikeys-btn" class="btn-secondary">刷新数据</button>
+          </div>
+
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>密钥名称</th>
+                  <th>API 密钥 (Key)</th>
+                  <th>状态</th>
+                  <th>创建时间</th>
+                  <th style="text-align: right;">操作</th>
+                </tr>
+              </thead>
+              <tbody id="apikeys-table-body">
+                <tr>
+                  <td colspan="5" class="empty-placeholder">正在同步 EdgeOne KV 数据...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+
     </div>
 
   </main>
@@ -160,6 +273,43 @@
         <div class="modal-footer">
           <button type="button" id="edit-modal-cancel" class="btn-secondary">取消</button>
           <button type="submit" id="edit-modal-submit" class="btn-primary" style="width: auto;">保存更改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 编辑 API 密钥模态弹窗 -->
+  <div id="edit-apikey-modal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">编辑 API 密钥</h3>
+        <button type="button" id="edit-apikey-modal-close" class="modal-close-btn" title="关闭">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="edit-apikey-form">
+        <input type="hidden" id="edit-apikey-orig-key">
+
+        <div class="form-group">
+          <label class="form-label" for="edit-apikey-name">密钥备注名称</label>
+          <input type="text" id="edit-apikey-name" class="form-input" required maxlength="50" placeholder="例如: Codex CLI">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="edit-apikey-key">API 密钥 (Key)</label>
+          <div class="input-with-action">
+            <input type="text" id="edit-apikey-key" class="form-input" required minlength="22" maxlength="102" style="font-family: var(--font-mono); font-size: 12px;" autocomplete="off" spellcheck="false">
+            <button type="button" id="edit-apikey-regen-btn" class="btn-secondary" style="white-space: nowrap;">随机生成</button>
+          </div>
+          <div class="form-hint">必须以 zm_sk_ 开头并包含 16~96 位字母、数字、下划线或连字符。修改后旧密钥将立即失效。</div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="edit-apikey-modal-cancel" class="btn-secondary">取消</button>
+          <button type="submit" id="edit-apikey-modal-submit" class="btn-primary" style="width: auto;">保存更改</button>
         </div>
       </form>
     </div>

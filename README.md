@@ -41,7 +41,8 @@
 * **One-Click Conversation Sharing**: Generate clean, shareable web links for any conversation turn with customizable expiration dates (1, 7, 30, 90 days, or permanent), preserving full markdown formatting, thinking processes, and images. Seamlessly integrates with native mobile share sheets to send rich preview cards directly to WeChat, Telegram, and X (Twitter). Recipients can view on any device or import the conversation into their own ZenChat with one click.
 * **Progressive Web App (PWA) & Mobile APK**: Install directly to your home screen on iOS and Android with full-screen standalone experience, offline shell caching, or compile into a native Android APK via Capacitor.
 * **Private & Safe**: Chat history is stored locally in your browser (IndexedDB). API keys are encrypted securely on the edge server and never exposed to the client.
-* **Enterprise-Grade Access Governance**: Dedicated Admin Console (`admin.html`) backed by Tencent Cloud EdgeOne Key-Value (KV: `ZENMUX_CHAT`) storage and in-memory V8 isolate caching. Create, enable, or revoke user access tokens instantly with zero external database configuration.
+* **Enterprise-Grade Access Governance**: Dedicated Admin Console (`admin.html`) backed by Tencent Cloud EdgeOne Key-Value (KV: `ZENMUX_CHAT`) storage and in-memory V8 isolate caching. Create, enable, or revoke both 8-character web access tokens and high-entropy `zm_sk_*` OpenAI-compatible API keys independently with zero external database configuration.
+* **OpenAI-Compatible BYOK API Gateway**: Exposes `POST /v1/chat/completions` via an EdgeOne Cloud Function (6 MB payload ceiling, transparent SSE & JSON streaming) with out-of-band Edge KV API key authentication, allowing external OpenAI-compatible clients and SDKs to connect using `Base URL: https://<your-domain>/v1`.
 * **Zero Infrastructure Cost**: Hosted on Tencent Cloud EdgeOne Pages serverless infrastructure.
 
 ---
@@ -117,7 +118,8 @@ git clone https://github.com/xinasuka/zenmux-chat.git
 9. **Token 用量与消耗透明追踪**：每轮对话均支持直观查看 Prompt 输入、Completion 输出及深度推理的精确 Token 消耗指标。
 10. **一键对话快照与原生分享**：支持将任意轮次的精彩问答一键发布为在线网页，支持自选有效期（1天、7天、30天、90天或永久有效），完整保留排版、思考过程与配图。一键唤起手机系统分享，发送至微信、Telegram、X (Twitter) 等社交平台时自动呈现精美预览大卡片；好友无需注册即可直接浏览，或一键导入到自己的 ZenChat 中继续追问。
 11. **PWA 与 Android APK 原生编译**：支持一键添加到 iOS 与 Android 桌面作为独立全屏应用使用；同时内置 Capacitor 工具链，支持一行命令编译生成独立的 Android APK 安装包。
-12. **多租户口令管理与后台**：内置基于腾讯云 EdgeOne 边缘键值存储（KV: `ZENMUX_CHAT`）的管理后台 (`admin.html`)，管理员可直接为不同使用者分配、禁用或删除访问口令，零外部数据库依赖。
+12. **多租户口令与 API 密钥管理后台**：内置基于腾讯云 EdgeOne 边缘键值存储（KV: `ZENMUX_CHAT`）的管理后台 (`admin.html`)，支持独立签发、禁用或删除网页 8 位访问口令与高熵 `zm_sk_*` 外部 API 密钥，零外部数据库依赖。
+13. **OpenAI 兼容 API 网关 (`/v1/chat/completions`)**：基于 EdgeOne Cloud Function（支持 6 MB 请求负载与原生 SSE 流式透传）与边缘 KV 旁路鉴权，为外部 BYOK 客户端及 OpenAI SDK 提供 `https://<你的域名>/v1` 标准接口。
 13. **隐私与安全**：对话数据保存在本地浏览器中，API 密钥加密存放在边缘端，绝不泄露给前端。
 14. **零服务器成本**：借助 EdgeOne Pages 免费额度，个人日常使用 0 服务器费用。
 
