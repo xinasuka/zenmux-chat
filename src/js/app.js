@@ -221,6 +221,34 @@ export function fillModels(list) {
   renderCustomModelPicker(imageModels, textGroups);
 }
 
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {}
+  }
+
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.style.top = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+const COPY_ID_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+const COPIED_CHECK_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
 function createModelPickerItem(m, isImage = false) {
   const item = document.createElement('div');
   item.className = 'model-picker-item';
@@ -243,13 +271,22 @@ function createModelPickerItem(m, isImage = false) {
   polyline.setAttribute('points', '20 6 9 17 4 12');
   checkSvg.appendChild(polyline);
 
+  const main = document.createElement('div');
+  main.className = 'model-item-main';
+
   const name = document.createElement('span');
   name.className = 'model-item-name';
   name.textContent = m.display_name || m.id;
   name.title = m.id;
 
-  left.appendChild(checkSvg);
-  left.appendChild(name);
+  const sub = document.createElement('div');
+  sub.className = 'model-item-sub';
+
+  const idSpan = document.createElement('span');
+  idSpan.className = 'model-item-id';
+  idSpan.textContent = m.id;
+  idSpan.title = m.id;
+  sub.appendChild(idSpan);
 
   const badges = document.createElement('div');
   badges.className = 'model-item-badges';
@@ -281,13 +318,51 @@ function createModelPickerItem(m, isImage = false) {
     badges.appendChild(pill);
   }
 
+  if (badges.childElementCount > 0) {
+    sub.appendChild(badges);
+  }
+
+  main.appendChild(name);
+  main.appendChild(sub);
+  left.appendChild(checkSvg);
+  left.appendChild(main);
+
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'model-item-copy';
+  const copyLabel = t('models.copyIdTitle');
+  copyBtn.title = copyLabel;
+  copyBtn.setAttribute('aria-label', copyLabel);
+  copyBtn.innerHTML = COPY_ID_ICON_SVG;
+
+  let copyResetTimer = null;
+  copyBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const ok = await copyTextToClipboard(m.id);
+    if (!ok) {
+      toast(t('models.copyIdFailed'), 'error');
+      return;
+    }
+    if (copyResetTimer) clearTimeout(copyResetTimer);
+    copyBtn.classList.add('copied');
+    copyBtn.innerHTML = COPIED_CHECK_ICON_SVG;
+    toast(t('models.copiedId', { id: m.id }), 'success');
+    copyResetTimer = setTimeout(() => {
+      copyBtn.classList.remove('copied');
+      copyBtn.innerHTML = COPY_ID_ICON_SVG;
+      copyResetTimer = null;
+    }, 1500);
+  });
+
   item.appendChild(left);
-  item.appendChild(badges);
+  item.appendChild(copyBtn);
 
   item.addEventListener('click', () => {
     selectModel(m.id);
   });
   item.addEventListener('keydown', (e) => {
+    if (e.target && e.target.closest && e.target.closest('.model-item-copy')) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       selectModel(m.id);

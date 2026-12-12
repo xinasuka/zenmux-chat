@@ -58,6 +58,9 @@ export const TRANSLATIONS = {
       reasoning: '推理',
       free: '免费',
       otherGroup: '其他',
+      copyIdTitle: '复制模型 ID',
+      copiedId: '已复制模型 ID: {id}',
+      copyIdFailed: '复制模型 ID 失败',
     },
     params: {
       effortTitleSupported: '推理强度：ZenMux 不传此参数时默认 medium',
@@ -447,6 +450,9 @@ export const TRANSLATIONS = {
       reasoning: 'Reasoning',
       free: 'Free',
       otherGroup: 'Other',
+      copyIdTitle: 'Copy model ID',
+      copiedId: 'Copied model ID: {id}',
+      copyIdFailed: 'Failed to copy model ID',
     },
     params: {
       effortTitleSupported: 'Reasoning Effort: ZenMux defaults to medium if omitted',
