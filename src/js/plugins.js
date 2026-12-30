@@ -1177,4 +1177,148 @@ export class PluginRegistry {
     }
     return true;
   }
+
+  static describeToolStep(plugin, fnName, args = {}, lang = (state && state.lang) || 'zh') {
+    const isEn = lang === 'en';
+    const clip = (str, max = 48) => {
+      const clean = String(str || '').replace(/\s+/g, ' ').trim();
+      return clean.length > max ? clean.slice(0, max - 1) + '…' : clean;
+    };
+    const formatUrl = (rawUrl) => {
+      if (!rawUrl) return '';
+      try {
+        const u = new URL(String(rawUrl));
+        const host = u.hostname.replace(/^www\./, '');
+        const p = u.pathname && u.pathname !== '/' ? u.pathname : '';
+        return clip(host + p, 48);
+      } catch (_) {
+        return clip(rawUrl, 48);
+      }
+    };
+    const firstNonEmptyLine = (code) => {
+      if (!code) return '';
+      const line = String(code).split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '';
+      return clip(line, 48);
+    };
+    const firstStringArg = (obj) => {
+      if (!obj || typeof obj !== 'object') return '';
+      for (const v of Object.values(obj)) {
+        if (typeof v === 'string' && v.trim()) return clip(v, 48);
+      }
+      return '';
+    };
+
+    const safeArgs = (args && typeof args === 'object') ? args : {};
+    const pName = this.getPluginName(plugin) || fnName || 'tool';
+
+    switch (fnName) {
+      case 'web_search':
+      case 'wsa_search':
+        return {
+          iconKey: 'search',
+          activeLabel: isEn ? 'Searching the web' : '正在联网搜索',
+          doneLabel: isEn ? 'Searched the web' : '已联网搜索',
+          query: clip(safeArgs.query, 48),
+        };
+      case 'web_extract':
+        return {
+          iconKey: 'doc',
+          activeLabel: isEn ? 'Reading webpage' : '正在读取网页',
+          doneLabel: isEn ? 'Read webpage' : '已读取网页',
+          query: formatUrl(safeArgs.url),
+        };
+      case 'scholar_search':
+      case 'openalex_search':
+        return {
+          iconKey: 'scholar',
+          activeLabel: isEn ? 'Searching papers' : '正在检索文献',
+          doneLabel: isEn ? 'Searched papers' : '已检索文献',
+          query: clip(safeArgs.query, 48),
+        };
+      case 'wiki_search':
+        return {
+          iconKey: 'book',
+          activeLabel: isEn ? 'Checking Wikipedia' : '正在查阅维基',
+          doneLabel: isEn ? 'Checked Wikipedia' : '已查阅维基',
+          query: clip(safeArgs.query, 48),
+        };
+      case 'news_search':
+        return {
+          iconKey: 'news',
+          activeLabel: isEn ? 'Checking news' : '正在检索资讯',
+          doneLabel: isEn ? 'Checked news' : '已检索资讯',
+          query: clip(safeArgs.query, 48),
+        };
+      case 'weather_forecast':
+        return {
+          iconKey: 'weather',
+          activeLabel: isEn ? 'Checking weather' : '正在查询天气',
+          doneLabel: isEn ? 'Checked weather' : '已查询天气',
+          query: clip(safeArgs.location, 48),
+        };
+      case 'github_search':
+        return {
+          iconKey: 'github',
+          activeLabel: isEn ? 'Searching GitHub' : '正在检索 GitHub',
+          doneLabel: isEn ? 'Searched GitHub' : '已检索 GitHub',
+          query: clip(safeArgs.query, 48),
+        };
+      case 'finance_market':
+        return {
+          iconKey: 'chart',
+          activeLabel: isEn ? 'Checking market data' : '正在查询行情',
+          doneLabel: isEn ? 'Checked market data' : '已查询行情',
+          query: clip(safeArgs.query, 48),
+        };
+      case 'code_eval':
+        return {
+          iconKey: 'code',
+          activeLabel: isEn ? 'Running code' : '正在执行代码',
+          doneLabel: isEn ? 'Ran code' : '已执行代码',
+          query: firstNonEmptyLine(safeArgs.code),
+        };
+      case 'manage_memory':
+        return {
+          iconKey: 'memory',
+          activeLabel: isEn ? 'Updating memory' : '正在更新记忆',
+          doneLabel: isEn ? 'Updated memory' : '已更新记忆',
+          query: clip(safeArgs.content || safeArgs.action || '', 48),
+        };
+      default:
+        return {
+          iconKey: 'tool',
+          activeLabel: isEn ? `Using ${pName}` : `正在使用 ${pName}`,
+          doneLabel: isEn ? `Used ${pName}` : `已使用 ${pName}`,
+          query: firstStringArg(safeArgs),
+        };
+    }
+  }
+
+  static summarizeToolOutcome(plugin, fnName, result, { fromCache = false, failed = false, lang = (state && state.lang) || 'zh' } = {}) {
+    const isEn = lang === 'en';
+    let base = '';
+    if (failed || (result && result.error)) {
+      base = isEn ? 'Failed' : '失败';
+    } else if (plugin && typeof plugin.getSources === 'function') {
+      let sources = [];
+      try {
+        sources = plugin.getSources(result) || [];
+      } catch (_) {
+        sources = [];
+      }
+      if (sources.length > 0) {
+        base = isEn
+          ? (sources.length === 1 ? '1 result' : `${sources.length} results`)
+          : `${sources.length} 条结果`;
+      } else {
+        base = isEn ? 'Done' : '完成';
+      }
+    } else {
+      base = isEn ? 'Done' : '完成';
+    }
+    if (fromCache && !(failed || (result && result.error))) {
+      base += isEn ? ' · cached' : ' · 命中缓存';
+    }
+    return base;
+  }
 }

@@ -205,17 +205,167 @@ export function updateSidebarFooter() {
   }
 }
 
-export function createSourcesElement(sources) {
-  if (!sources || !sources.length) return null;
-  const srcBox = document.createElement('details');
-  srcBox.className = 'msg-sources';
-  const srcSummary = document.createElement('summary');
-  const titleText = t('chat.sourcesTitle', { count: sources.length });
-  srcSummary.innerHTML = `<span class="source-icon">✦</span> <strong>${titleText}</strong>`;
+const TRACE_ICON_SVGS = {
+  brain: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"></path><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"></path><path d="M12 5v13"></path></svg>',
+  search: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>',
+  doc: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>',
+  scholar: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>',
+  book: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>',
+  news: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path><path d="M18 14h-8"></path><path d="M15 18h-5"></path><path d="M10 6h8v4h-8V6Z"></path></svg>',
+  weather: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>',
+  github: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>',
+  chart: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>',
+  code: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>',
+  memory: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>',
+  compact: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>',
+  tool: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>',
+  chevron: '<svg class="activity-summary-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>',
+};
 
+function getMonogramHue(host) {
+  let hash = 0;
+  const s = String(host || 's');
+  for (let i = 0; i < s.length; i++) {
+    hash = ((hash << 5) - hash) + s.charCodeAt(i);
+    hash |= 0;
+  }
+  return Math.abs(hash) % 360;
+}
+
+export function formatThinkingDuration(ms, lang = (state && state.lang) || 'zh') {
+  const num = Number(ms) || 0;
+  const totalSec = Math.max(1, Math.round(num / 1000));
+  if (totalSec < 60) {
+    return lang === 'en' ? `${totalSec}s` : `${totalSec} 秒`;
+  }
+  const mins = Math.floor(totalSec / 60);
+  const rem = totalSec % 60;
+  if (lang === 'en') {
+    return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
+  }
+  return rem > 0 ? `${mins} 分 ${rem} 秒` : `${mins} 分钟`;
+}
+
+export function createActivityTraceElement({ trace, reasoning, thinkingMs, isLive = false, isOpen = false, onToggle } = {}) {
+  const hasTrace = Array.isArray(trace) && trace.length > 0;
+  const hasReasoning = typeof reasoning === 'string' && reasoning.trim().length > 0;
+  if (!hasTrace && !hasReasoning) return null;
+
+  const lang = (state && state.lang) || 'zh';
+  const details = document.createElement('details');
+  details.className = 'activity-trace' + (isLive ? ' is-live' : '');
+  details.open = !!isOpen;
+
+  if (typeof onToggle === 'function') {
+    details.addEventListener('toggle', () => {
+      onToggle(!!details.open);
+    });
+  }
+
+  const summary = document.createElement('summary');
+  summary.className = 'activity-summary';
+
+  const toolSteps = hasTrace ? trace.filter((s) => s && s.kind === 'tool') : [];
+  const toolCount = toolSteps.length;
+  const hasThought = hasTrace ? trace.some((s) => s && s.kind === 'thought' && s.text && s.text.trim()) : hasReasoning;
+  const runningTool = isLive && hasTrace
+    ? [...trace].reverse().find((s) => s && s.kind === 'tool' && s.status === 'running')
+    : null;
+
+  let iconHtml = TRACE_ICON_SVGS.brain;
+  let iconClass = 'activity-summary-icon';
+  let labelText = '';
+  let queryText = '';
+
+  if (isLive && runningTool) {
+    iconHtml = '<span class="trace-mini-spinner"></span>';
+    iconClass += ' is-spinning';
+    labelText = runningTool.activeLabel || t('chat.thinkingLive');
+    queryText = runningTool.query || '';
+  } else if (isLive) {
+    iconClass += ' is-pulsing';
+    labelText = (thinkingMs >= 2000)
+      ? t('chat.thinkingLiveSec', { duration: formatThinkingDuration(thinkingMs, lang) })
+      : t('chat.thinkingLive');
+  } else if (thinkingMs > 0 && toolCount > 0) {
+    const dur = formatThinkingDuration(thinkingMs, lang);
+    labelText = toolCount === 1
+      ? t('chat.thoughtDurationOneTool', { duration: dur })
+      : t('chat.thoughtDurationTools', { duration: dur, count: toolCount });
+  } else if (thinkingMs > 0) {
+    labelText = t('chat.thoughtDuration', { duration: formatThinkingDuration(thinkingMs, lang) });
+  } else if (toolCount > 0 && !hasThought) {
+    iconHtml = TRACE_ICON_SVGS.tool;
+    labelText = toolCount === 1
+      ? t('chat.usedOneTool')
+      : t('chat.usedTools', { count: toolCount });
+  } else if (toolCount > 0) {
+    const durLabel = t('chat.thinkingProcess');
+    const toolLabel = toolCount === 1 ? t('chat.usedOneTool') : t('chat.usedTools', { count: toolCount });
+    labelText = `${durLabel} · ${toolLabel}`;
+  } else {
+    labelText = t('chat.thinkingProcess');
+  }
+
+  summary.innerHTML =
+    `<span class="${iconClass}" aria-hidden="true">${iconHtml}</span>` +
+    `<span class="activity-summary-label">${esc(labelText)}</span>` +
+    (queryText ? `<span class="activity-summary-query" title="${esc(queryText)}">${esc(queryText)}</span>` : '') +
+    TRACE_ICON_SVGS.chevron;
+
+  const rail = document.createElement('div');
+  rail.className = 'activity-rail';
+
+  if (hasTrace) {
+    trace.forEach((step) => {
+      if (!step) return;
+      if (step.kind === 'thought' && step.text && step.text.trim()) {
+        const row = document.createElement('div');
+        row.className = 'trace-step trace-thought';
+        row.innerHTML =
+          '<span class="trace-node" aria-hidden="true"></span>' +
+          `<div class="trace-thought-body">${renderMd(step.text)}</div>`;
+        rail.appendChild(row);
+      } else if (step.kind === 'tool') {
+        const isRunning = step.status === 'running';
+        const isError = step.status === 'error';
+        const row = document.createElement('div');
+        row.className = 'trace-step trace-tool'
+          + (isRunning ? ' is-running' : '')
+          + (isError ? ' is-error' : '');
+        const iconSvg = TRACE_ICON_SVGS[step.iconKey] || TRACE_ICON_SVGS.tool;
+        const stepLabel = isRunning ? (step.activeLabel || '') : (step.doneLabel || step.activeLabel || '');
+        const metaHtml = isRunning
+          ? '<span class="trace-mini-spinner" aria-hidden="true"></span>'
+          : (step.meta ? esc(step.meta) : '');
+        row.innerHTML =
+          '<span class="trace-node" aria-hidden="true"></span>' +
+          `<span class="trace-tool-icon" aria-hidden="true">${iconSvg}</span>` +
+          `<span class="trace-tool-label">${esc(stepLabel)}</span>` +
+          (step.query ? `<span class="trace-tool-query" title="${esc(step.query)}">${esc(step.query)}</span>` : '') +
+          `<span class="trace-tool-meta">${metaHtml}</span>`;
+        rail.appendChild(row);
+      }
+    });
+  } else if (hasReasoning) {
+    const row = document.createElement('div');
+    row.className = 'trace-step trace-thought';
+    row.innerHTML =
+      '<span class="trace-node" aria-hidden="true"></span>' +
+      `<div class="trace-thought-body">${renderMd(reasoning)}</div>`;
+    rail.appendChild(row);
+  }
+
+  details.appendChild(summary);
+  details.appendChild(rail);
+  return details;
+}
+
+export function createSourcesListElement(sources) {
   const list = document.createElement('div');
   list.className = 'sources-list';
-  sources.forEach((s, idx) => {
+  (sources || []).forEach((s, idx) => {
+    if (!s || !s.url) return;
     const link = document.createElement('a');
     link.className = 'source-item';
     link.href = s.url;
@@ -229,7 +379,7 @@ export function createSourcesElement(sources) {
     const titleSpan = document.createElement('span');
     titleSpan.className = 'source-title';
     titleSpan.textContent = s.title || s.url;
-    titleSpan.title = s.title;
+    titleSpan.title = s.title || s.url;
 
     const domSpan = document.createElement('span');
     domSpan.className = 'source-domain';
@@ -240,9 +390,18 @@ export function createSourcesElement(sources) {
     link.appendChild(domSpan);
     list.appendChild(link);
   });
+  return list;
+}
 
+export function createSourcesElement(sources) {
+  if (!sources || !sources.length) return null;
+  const srcBox = document.createElement('details');
+  srcBox.className = 'msg-sources';
+  const srcSummary = document.createElement('summary');
+  const titleText = t('chat.sourcesTitle', { count: sources.length });
+  srcSummary.innerHTML = `<span class="source-icon">✦</span> <strong>${titleText}</strong>`;
   srcBox.appendChild(srcSummary);
-  srcBox.appendChild(list);
+  srcBox.appendChild(createSourcesListElement(sources));
   return srcBox;
 }
 
@@ -400,6 +559,58 @@ export function createActionsToolbar(msg, msgIndex, onRegenerate) {
   });
 
   bar.appendChild(ttsBtn);
+
+  // 6. 紧凑型底部右侧参考来源胶囊 (overlapping domain monograms)
+  if (msg && Array.isArray(msg.sources) && msg.sources.length) {
+    const uniqueHosts = [];
+    for (const s of msg.sources) {
+      const host = s && s.url ? getHostname(s.url) : '';
+      if (host && !uniqueHosts.includes(host)) {
+        uniqueHosts.push(host);
+        if (uniqueHosts.length >= 3) break;
+      }
+    }
+
+    const sourcesPill = document.createElement('button');
+    sourcesPill.type = 'button';
+    sourcesPill.className = 'msg-sources-pill';
+    sourcesPill.title = t('chat.sourcesTitle', { count: msg.sources.length });
+    sourcesPill.setAttribute('aria-expanded', 'false');
+
+    const stack = document.createElement('span');
+    stack.className = 'sources-monogram-stack';
+    stack.setAttribute('aria-hidden', 'true');
+    uniqueHosts.forEach((host) => {
+      const dot = document.createElement('span');
+      dot.className = 'source-monogram-dot';
+      const hue = getMonogramHue(host);
+      dot.style.background = `hsl(${hue}, 42%, 44%)`;
+      dot.textContent = host.charAt(0).toUpperCase() || '·';
+      stack.appendChild(dot);
+    });
+
+    const pillLabel = document.createElement('span');
+    pillLabel.textContent = msg.sources.length === 1
+      ? t('chat.sourcesPillOne')
+      : t('chat.sourcesPill', { count: msg.sources.length });
+
+    sourcesPill.appendChild(stack);
+    sourcesPill.appendChild(pillLabel);
+
+    const sourcesDrawer = document.createElement('div');
+    sourcesDrawer.className = 'msg-sources-drawer hide';
+    sourcesDrawer.appendChild(createSourcesListElement(msg.sources));
+
+    sourcesPill.addEventListener('click', () => {
+      const isHidden = sourcesDrawer.classList.contains('hide');
+      sourcesDrawer.classList.toggle('hide', !isHidden);
+      sourcesPill.classList.toggle('active', isHidden);
+      sourcesPill.setAttribute('aria-expanded', String(isHidden));
+    });
+
+    bar.appendChild(sourcesPill);
+    container.appendChild(sourcesDrawer);
+  }
 
   container.appendChild(bar);
   return container;
@@ -580,16 +791,12 @@ export function applyCompactionToThreadDom(threadInner, conv) {
   }
 }
 
-export function bubble(role, content, images, reasoning, files, displayContent, sources, usage, model, msgIndex, onRegenerate, imageMeta) {
+export function bubble(role, content, images, reasoning, files, displayContent, sources, usage, model, msgIndex, onRegenerate, imageMeta, traceMeta = null) {
   const wrap = document.createElement('div');
   wrap.className = 'msg ' + role;
   if (typeof msgIndex === 'number') {
     wrap.setAttribute('data-msg-index', String(msgIndex));
   }
-
-  const avatar = document.createElement('div');
-  avatar.className = 'avatar';
-  avatar.textContent = role === 'user' ? (state.lang === 'en' ? 'Me' : '我') : 'AI';
 
   const col = document.createElement('div');
   col.className = 'body';
@@ -718,7 +925,6 @@ export function bubble(role, content, images, reasoning, files, displayContent, 
       });
     }
 
-    wrap.appendChild(avatar);
     wrap.appendChild(col);
     return wrap;
   }
@@ -762,36 +968,38 @@ export function bubble(role, content, images, reasoning, files, displayContent, 
     col.appendChild(fileBox);
   }
 
-  // 4. AI Assistant 结构: 思考过程 (Reasoning) -> 参考来源 (Sources) -> 正文 (Text) -> 工具栏 (Toolbar)
+  // 4. AI Assistant 结构: 折叠式思考与工具时间线 (Activity Trace) -> 正文 (Text) -> 底部工具栏与来源胶囊 (Toolbar + Sources Pill)
   if (role === 'assistant') {
-    // (a) 思考过程 (Thinking Process)
-    if (reasoning && reasoning.trim()) {
-      const rDetails = document.createElement('details');
-      rDetails.className = 'reasoning';
-      rDetails.open = true;
-      rDetails.innerHTML = `<summary><span class="reasoning-sparkle">✦</span> <span>${t('chat.thinkingProcess')}</span></summary><div class="reasoning-body">${renderMd(reasoning)}</div>`;
-      col.appendChild(rDetails);
-    }
+    const storedMsg = (state.currentConv && Array.isArray(state.currentConv.messages) && typeof msgIndex === 'number')
+      ? state.currentConv.messages[msgIndex]
+      : null;
+    const effectiveTrace = (traceMeta && traceMeta.trace) || (storedMsg && storedMsg.trace) || undefined;
+    const effectiveThinkingMs = (traceMeta && traceMeta.thinkingMs) || (storedMsg && storedMsg.thinkingMs) || 0;
+    const effectiveSources = sources || (storedMsg && storedMsg.sources) || undefined;
 
-    // (b) 参考来源 (Reference Sources Drawer)
-    if (sources && sources.length) {
-      const srcElement = createSourcesElement(sources);
-      if (srcElement) col.appendChild(srcElement);
-    }
+    // (a) 折叠式活动时间线 (默认收起为单行摘要，点击展开无边框竖线轨迹)
+    const traceEl = createActivityTraceElement({
+      trace: effectiveTrace,
+      reasoning,
+      thinkingMs: effectiveThinkingMs,
+      isLive: false,
+      isOpen: false,
+    });
+    if (traceEl) col.appendChild(traceEl);
 
-    // (c) 正文回复 (Markdown Text)
-    if (content || !reasoning) {
+    // (b) 正文回复 (Markdown Text)
+    if (content || (!reasoning && !(effectiveTrace && effectiveTrace.length))) {
       const textNode = document.createElement('div');
       textNode.className = 'msg-text';
       textNode.innerHTML = renderMd(content || '');
       col.appendChild(textNode);
     }
 
-    // (d) 操作工具栏（仅对已生成完毕的 Assistant 消息）
-    if (content || reasoning) {
-      const fullMsg = (state.currentConv && state.currentConv.messages && typeof msgIndex === 'number')
-        ? state.currentConv.messages[msgIndex]
-        : { content, reasoning, usage, model };
+    // (c) 操作工具栏 + 底部右侧参考来源胶囊（仅对已生成完毕的 Assistant 消息）
+    if (content || reasoning || (effectiveTrace && effectiveTrace.length)) {
+      const fullMsg = storedMsg
+        ? (effectiveSources && !storedMsg.sources ? { ...storedMsg, sources: effectiveSources } : storedMsg)
+        : { content, reasoning, sources: effectiveSources, usage, model, trace: effectiveTrace, thinkingMs: effectiveThinkingMs };
       if (fullMsg && fullMsg.partial) {
         const notice = document.createElement('div');
         notice.className = 'partial-notice';
@@ -809,7 +1017,6 @@ export function bubble(role, content, images, reasoning, files, displayContent, 
     col.appendChild(textNode);
   }
 
-  wrap.appendChild(avatar);
   wrap.appendChild(col);
   return wrap;
 }

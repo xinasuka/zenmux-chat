@@ -11,7 +11,7 @@ import {
   estimateTextTokens,
 } from './compaction.js';
 import { renderMd, renderParts } from './markdown.js';
-import { appendBubble, createSourcesElement, createActionsToolbar, createImageCard, TitleExtractor, toast, updateSidebarFooter } from './ui.js';
+import { appendBubble, createActivityTraceElement, createActionsToolbar, createImageCard, TitleExtractor, toast, updateSidebarFooter } from './ui.js';
 import { t } from './i18n.js';
 
 export function explainError(raw, status) {
@@ -168,30 +168,24 @@ export function renderSessionBody(session, isFinal = false) {
 
   col.innerHTML = '';
 
-  // 1. Thinking Process
-  if (session.reasonAcc && session.reasonAcc.trim()) {
-    const rDetails = document.createElement('details');
-    rDetails.className = 'reasoning';
-    rDetails.open = true;
-    rDetails.innerHTML = `<summary><span class="reasoning-sparkle">✦</span> <span>${t('chat.thinkingProcess')}</span></summary><div class="reasoning-body">${renderMd(session.reasonAcc)}</div>`;
-    col.appendChild(rDetails);
-  }
+  // 1. Collapsed-by-default Activity Trace (live 1-line status while running, hairline timeline rail when expanded)
+  const hasRunningTool = Array.isArray(session.trace) && session.trace.some((s) => s && s.kind === 'tool' && s.status === 'running');
+  const isActivelyTracing = !isFinal && (!session.acc || hasRunningTool);
+  const displayMs = session.thinkingMs || (session.thinkStartAt ? Math.max(0, Date.now() - session.thinkStartAt) : 0);
 
-  // 2. Active Tool Execution Progress
-  if (session.isSearching) {
-    const searchBox = document.createElement('div');
-    searchBox.className = 'search-status';
-    searchBox.innerHTML = `<span class="search-spinner"></span> ${esc(session.searchStatusText)}`;
-    col.appendChild(searchBox);
-  }
+  const traceEl = createActivityTraceElement({
+    trace: session.trace,
+    reasoning: session.reasonAcc,
+    thinkingMs: displayMs,
+    isLive: isActivelyTracing,
+    isOpen: !!session.traceExpanded,
+    onToggle: (open) => {
+      session.traceExpanded = open;
+    },
+  });
+  if (traceEl) col.appendChild(traceEl);
 
-  // 3. Reference Sources Drawer
-  if (session.activeSources && session.activeSources.length) {
-    const srcElement = createSourcesElement(session.activeSources);
-    if (srcElement) col.appendChild(srcElement);
-  }
-
-  // 4. Markdown Response
+  // 2. Markdown Response
   if (session.acc || !isFinal) {
     const textNode = document.createElement('div');
     textNode.className = 'msg-text';
@@ -303,11 +297,14 @@ export function flushActiveSessionsToDB() {
           : session.capturedUsage)
       : undefined;
 
+    const elapsedMs = session.thinkingMs || (session.thinkStartAt ? Math.max(100, Date.now() - session.thinkStartAt) : 0);
     const draftMsg = {
       id: session.draftMsgId,
       role: 'assistant',
       content: session.acc,
       reasoning: session.reasonAcc || undefined,
+      trace: (session.trace && session.trace.length) ? session.trace.slice() : undefined,
+      thinkingMs: elapsedMs || undefined,
       sources: (session.activeSources && session.activeSources.length) ? session.activeSources.slice() : undefined,
       usage,
       model: session.config.model || undefined,
@@ -351,6 +348,10 @@ export async function executeAssistantStream(userMsg, options = {}) {
     config,
     acc: '',
     reasonAcc: '',
+    trace: [],
+    traceExpanded: false,
+    thinkStartAt: null,
+    thinkingMs: 0,
     activeSources: [],
     isSearching: false,
     searchStatusText: '',
@@ -434,6 +435,31 @@ export async function executeAssistantStream(userMsg, options = {}) {
     return p;
   }
 
+  const ensureThinkClock = () => {
+    if (!session.thinkStartAt) session.thinkStartAt = Date.now();
+  };
+  const freezeThinkingClock = () => {
+    if (session.thinkStartAt && !session.thinkingMs) {
+      session.thinkingMs = Math.max(100, Date.now() - session.thinkStartAt);
+    }
+  };
+  const appendThoughtDelta = (text) => {
+    if (!text) return;
+    ensureThinkClock();
+    const last = session.trace[session.trace.length - 1];
+    if (last && last.kind === 'thought') {
+      last.text += text;
+    } else {
+      session.trace.push({ kind: 'thought', text });
+    }
+  };
+  const pushToolStep = (step) => {
+    ensureThinkClock();
+    const entry = { kind: 'tool', ...step };
+    session.trace.push(entry);
+    return entry;
+  };
+
   function runStream(payload) {
     return fetch('/api/chat', {
       method: 'POST',
@@ -451,7 +477,10 @@ export async function executeAssistantStream(userMsg, options = {}) {
 
         return pump(res, (cDelta, rDelta, done, lastUsage) => {
           if (session.deleted) return;
-          if (rDelta) session.reasonAcc += rDelta;
+          if (rDelta) {
+            session.reasonAcc += rDelta;
+            appendThoughtDelta(rDelta);
+          }
           if (cDelta) session.acc += cDelta;
           if (lastUsage) session.capturedUsage = lastUsage;
           scheduleSessionRender(session, done);
@@ -467,8 +496,15 @@ export async function executeAssistantStream(userMsg, options = {}) {
     if (evalResult.shouldCompact) {
       const plan = planCompactionSplit(c, evalResult.contextLength);
       if (plan) {
+        const compactStep = pushToolStep({
+          iconKey: 'compact',
+          activeLabel: t('chat.compactingStatus', { pct: Math.min(99, Math.round(evalResult.ratio * 100)) }),
+          doneLabel: t('chat.compactingStepDone'),
+          query: '',
+          status: 'running',
+          meta: '',
+        });
         session.isSearching = true;
-        session.searchStatusText = t('chat.compactingStatus', { pct: Math.min(99, Math.round(evalResult.ratio * 100)) });
         scheduleSessionRender(session, false);
         toBottomIfVisible();
 
@@ -494,6 +530,8 @@ export async function executeAssistantStream(userMsg, options = {}) {
               model: compactRes.model || config.model,
               updatedAt: Date.now(),
             };
+            compactStep.status = 'done';
+            compactStep.meta = t('chat.compactingStepMeta', { count: plan.totalCompactedCount });
             await ZenMuxDB.putConversation(c);
             if (isSessionVisible(session) && typeof options.onCompactionUpdated === 'function') {
               options.onCompactionUpdated(c);
@@ -501,6 +539,8 @@ export async function executeAssistantStream(userMsg, options = {}) {
           }
         } catch (compactErr) {
           if (compactErr && compactErr.name === 'AbortError') throw compactErr;
+          const idx = session.trace.indexOf(compactStep);
+          if (idx >= 0) session.trace.splice(idx, 1);
           console.warn('[Compaction] Failed, continuing with existing context:', compactErr);
           toast(t('chat.compactionSkipped'), 'info');
         } finally {
@@ -576,7 +616,9 @@ export async function executeAssistantStream(userMsg, options = {}) {
       }
 
       if (session.acc && session.acc.trim()) {
-        session.reasonAcc = (session.reasonAcc ? session.reasonAcc + '\n\n' : '') + session.acc.trim();
+        const intermediate = session.acc.trim();
+        session.reasonAcc = (session.reasonAcc ? session.reasonAcc + '\n\n' : '') + intermediate;
+        appendThoughtDelta(intermediate);
         session.acc = '';
       }
 
@@ -586,9 +628,11 @@ export async function executeAssistantStream(userMsg, options = {}) {
       const plugin = PluginRegistry.getByToolName(fnName);
       if (plugin) {
         const pName = PluginRegistry.getPluginName(plugin);
+        const stepMeta = PluginRegistry.describeToolStep(plugin, fnName, fnArgs, config.lang);
         const cacheKey = PluginRegistry.buildCacheKey(plugin, fnName, fnArgs, config.searchDepth);
         let pluginResult = null;
         let fromCache = false;
+        let failed = false;
 
         if (cacheKey) {
           const cachedEntry = await ZenMuxDB.getToolCache(cacheKey);
@@ -599,9 +643,16 @@ export async function executeAssistantStream(userMsg, options = {}) {
         }
         if (session.deleted) return;
 
+        const toolStep = pushToolStep({
+          ...stepMeta,
+          tool: fnName,
+          status: fromCache ? 'done' : 'running',
+          cached: fromCache,
+          meta: '',
+        });
+
         if (!fromCache) {
           session.isSearching = true;
-          session.searchStatusText = config.lang === 'en' ? `Invoking [${pName}] tool...` : `正在调用【${pName}】插件…`;
           scheduleSessionRender(session, false);
           toBottomIfVisible();
 
@@ -610,6 +661,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
             pluginResult = await plugin.execute(fnArgs, config.token, { searchDepth: config.searchDepth });
             succeeded = true;
           } catch (err) {
+            failed = true;
             toast(config.lang === 'en' ? `Plugin [${pName}] notice: ${err.message || 'Execution failed'}` : `插件【${pName}】提示: ${err.message || '调用失败'}`, 'info');
             pluginResult = { error: err.message };
           }
@@ -621,6 +673,15 @@ export async function executeAssistantStream(userMsg, options = {}) {
             ZenMuxDB.putToolCache(cacheKey, fnName, pluginResult, plugin.cachePolicy.ttlMs).catch(() => {});
           }
         }
+
+        toolStep.status = (failed || (pluginResult && pluginResult.error)) ? 'error' : 'done';
+        toolStep.cached = fromCache;
+        toolStep.meta = PluginRegistry.summarizeToolOutcome(plugin, fnName, pluginResult, {
+          fromCache,
+          failed,
+          lang: config.lang,
+        });
+        scheduleSessionRender(session, false);
 
         if (typeof plugin.formatCoTMarker === 'function') {
           let cotMarker = plugin.formatCoTMarker(fnArgs, pluginResult);
@@ -670,7 +731,14 @@ export async function executeAssistantStream(userMsg, options = {}) {
     }
 
     if (!session.acc && isTerminatedEarly) {
-      session.searchStatusText = config.lang === 'en' ? 'Synthesizing final response from gathered information...' : '正在根据收集到的全部信息撰写最终回答…';
+      const synthStep = pushToolStep({
+        iconKey: 'brain',
+        activeLabel: t('chat.synthesizingLive'),
+        doneLabel: t('chat.synthesizingLive'),
+        query: '',
+        status: 'running',
+        meta: '',
+      });
       session.isSearching = true;
       scheduleSessionRender(session, false);
       toBottomIfVisible();
@@ -678,12 +746,14 @@ export async function executeAssistantStream(userMsg, options = {}) {
       const finalPayload = buildPayload(currentHistory, false);
       session.isSearching = false;
       await runStream(finalPayload);
+      synthStep.status = 'done';
       if (session.deleted) return;
     }
 
     if (session.deleted) return;
+    freezeThinkingClock();
     scheduleSessionRender(session, true);
-    if (session.acc || session.reasonAcc) {
+    if (session.acc || session.reasonAcc || session.trace.length) {
       const finalUsage = session.capturedUsage
         ? (session.basePromptTokens > 0
             ? { ...session.capturedUsage, base_prompt_tokens: session.basePromptTokens }
@@ -694,6 +764,8 @@ export async function executeAssistantStream(userMsg, options = {}) {
         role: 'assistant',
         content: session.acc,
         reasoning: session.reasonAcc || undefined,
+        trace: session.trace.length ? session.trace : undefined,
+        thinkingMs: session.thinkingMs || undefined,
         sources: (session.activeSources && session.activeSources.length) ? session.activeSources : undefined,
         usage: finalUsage,
         model: config.model || undefined,
@@ -736,9 +808,10 @@ export async function executeAssistantStream(userMsg, options = {}) {
   } catch (e) {
     if (session.deleted) return;
     session.isSearching = false;
+    freezeThinkingClock();
     scheduleSessionRender(session, true);
     if (e.name === 'AbortError') {
-      if (session.acc || session.reasonAcc) {
+      if (session.acc || session.reasonAcc || session.trace.length) {
         const partialUsage = session.capturedUsage
           ? (session.basePromptTokens > 0
               ? { ...session.capturedUsage, base_prompt_tokens: session.basePromptTokens }
@@ -749,6 +822,8 @@ export async function executeAssistantStream(userMsg, options = {}) {
           role: 'assistant',
           content: session.acc,
           reasoning: session.reasonAcc || undefined,
+          trace: session.trace.length ? session.trace : undefined,
+          thinkingMs: session.thinkingMs || undefined,
           sources: (session.activeSources && session.activeSources.length) ? session.activeSources : undefined,
           usage: partialUsage,
           model: config.model || undefined,
@@ -812,6 +887,10 @@ export async function executeImageGeneration(userMsg, options = {}) {
     config,
     acc: '',
     reasonAcc: '',
+    trace: [],
+    traceExpanded: false,
+    thinkStartAt: null,
+    thinkingMs: 0,
     activeSources: [],
     isSearching: false,
     searchStatusText: '',
