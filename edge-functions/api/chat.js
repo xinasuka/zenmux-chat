@@ -18,7 +18,7 @@ function json(obj, status = 200) {
   });
 }
 
-import { upstreamFetch, verifyUserToken } from './_auth.js';
+import { readJsonBodyStream, upstreamFetch, verifyUserToken } from './_auth.js';
 
 export function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
@@ -41,8 +41,11 @@ export async function onRequestPost(context) {
 
     let payload;
     try {
-      payload = await request.json();
+      payload = await readJsonBodyStream(request, 12 * 1024 * 1024);
     } catch (e) {
+      if (e && e.status === 413) {
+        return json({ error: '请求体过大（超过 12MB 上限），请减少单次图片数量或压缩附件' }, 413);
+      }
       return json({ error: '请求体不是合法 JSON' }, 400);
     }
 

@@ -8,10 +8,23 @@ import { t } from './i18n.js';
 const MAX_ZIP_ENTRIES = 500;
 const MAX_XML_ENTRY_BYTES = 10 * 1024 * 1024;
 const MAX_TOTAL_MEDIA_BYTES = 15 * 1024 * 1024;
-const MAX_DOC_IMAGES = 6;
-const DOC_IMAGE_MAX_DIM = 1280;
-const DOC_IMAGE_JPEG_QUALITY = 0.78;
+const MAX_DOC_IMAGES = 12;
+const DOC_IMAGE_MAX_DIM = 1024;
+const DOC_IMAGE_JPEG_QUALITY = 0.74;
+const MIN_OOXML_MEDIA_BYTES = 4096;
+const MIN_OOXML_IMAGE_PX = 96;
 const PDF_SCANNED_TEXT_THRESHOLD = 80;
+
+export function isDecorativeImageDims(width, height) {
+  const w = Number(width) || 0;
+  const h = Number(height) || 0;
+  if (w <= 0 || h <= 0) return true;
+  if (w < MIN_OOXML_IMAGE_PX && h < MIN_OOXML_IMAGE_PX) return true;
+  const minSide = Math.min(w, h);
+  const maxSide = Math.max(w, h);
+  if (minSide < 48 && maxSide / Math.max(1, minSide) > 8) return true;
+  return false;
+}
 
 const SUPPORTED_MEDIA_EXT = /\.(png|jpe?g|webp|gif)$/i;
 const MIME_BY_EXT = {
@@ -430,7 +443,7 @@ async function extractMediaImagesFromZip(bytes, entries, mediaPrefix, docName, c
   let totalMediaBytes = 0;
   for (const entry of mediaEntries) {
     if (extracted.length >= MAX_DOC_IMAGES) break;
-    if (entry.uncompressedSize <= 0) continue;
+    if (entry.uncompressedSize < MIN_OOXML_MEDIA_BYTES) continue;
     if (totalMediaBytes + entry.uncompressedSize > MAX_TOTAL_MEDIA_BYTES) continue;
 
     try {
@@ -445,6 +458,9 @@ async function extractMediaImagesFromZip(bytes, entries, mediaPrefix, docName, c
         maxDimension: DOC_IMAGE_MAX_DIM,
         quality: DOC_IMAGE_JPEG_QUALITY,
       });
+      if (isDecorativeImageDims(processed.originalWidth || processed.width, processed.originalHeight || processed.height)) {
+        continue;
+      }
       extracted.push(processed);
     } catch (_) {
       // Skip unreadable/unsupported embedded media gracefully
@@ -511,6 +527,8 @@ export const ImageProcessor = {
             dataUrl: dataUrl,
             width: w,
             height: h,
+            originalWidth,
+            originalHeight,
             originalSize: blob.size,
             size: compSize,
           });

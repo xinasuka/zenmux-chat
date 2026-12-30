@@ -3,7 +3,7 @@
 // 接收端侧 VAD 降噪切除后的 Base64 音频，通过 EdgeOne KV (ZENMUX_CHAT) 统一鉴权后，
 // 安全反向代理至 ZenMux ASR 语音模型集群 (Doubao-Seed-ASR / MiMo / Qwen / Whisper)。
 
-import { CORS, json, upstreamFetch, verifyUserToken } from './_auth.js';
+import { CORS, json, readJsonBodyStream, upstreamFetch, verifyUserToken } from './_auth.js';
 
 const UPSTREAM = 'https://zenmux.ai/api/v1/audio/transcriptions';
 
@@ -30,8 +30,11 @@ export async function onRequestPost(context) {
     // 3. 请求体解析与前置校验
     let payload;
     try {
-      payload = await request.json();
-    } catch (_) {
+      payload = await readJsonBodyStream(request, 12 * 1024 * 1024);
+    } catch (e) {
+      if (e && e.status === 413) {
+        return json({ error: '音频请求体过大（超过 12MB 上限），请缩短单次语音输入' }, 413);
+      }
       return json({ error: '请求体不是合法的 JSON 格式' }, 400);
     }
 

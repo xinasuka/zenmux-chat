@@ -40,6 +40,35 @@ export function json(obj, status = 200) {
   });
 }
 
+/**
+ * Stream-parse a JSON request body via request.body.getReader() to bypass
+ * EdgeOne Edge Function's 1 MB direct-read cap on request.json()/arrayBuffer().
+ */
+export async function readJsonBodyStream(request, maxBytes = 12 * 1024 * 1024) {
+  if (request && request.body && typeof request.body.getReader === 'function') {
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let totalBytes = 0;
+    let text = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        try { await reader.cancel(); } catch (_) {}
+        const err = new Error(`Payload exceeds ${Math.round(maxBytes / (1024 * 1024))}MB limit`);
+        err.status = 413;
+        throw err;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return JSON.parse(text);
+  }
+  return request.json();
+}
+
 // V8 Isolate 内存缓存：60 秒极速放行，避免高频请求击穿 EdgeOne KV 读配额
 const TOKEN_CACHE = new Map();
 const APIKEY_CACHE = new Map();

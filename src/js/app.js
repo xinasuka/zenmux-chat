@@ -1315,11 +1315,26 @@ export function send() {
     return;
   }
 
+  const MAX_TURN_IMAGES = 16;
+  const MAX_TURN_IMAGES_BYTES = 6 * 1024 * 1024;
   const canSendVision = !meta || hasVision(meta);
   const docImages = canSendVision
     ? rawFiles.flatMap((f) => (Array.isArray(f.extractedImages) ? f.extractedImages : []))
     : [];
-  const images = directImages.concat(docImages).slice(0, 10);
+  const images = [];
+  let imageBytes = 0;
+  for (const img of directImages) {
+    if (images.length >= MAX_TURN_IMAGES) break;
+    images.push(img);
+    imageBytes += (img && img.dataUrl ? img.dataUrl.length : 0);
+  }
+  for (const img of docImages) {
+    if (images.length >= MAX_TURN_IMAGES) break;
+    const len = img && img.dataUrl ? img.dataUrl.length : 0;
+    if (imageBytes + len > MAX_TURN_IMAGES_BYTES) continue;
+    images.push(img);
+    imageBytes += len;
+  }
   const files = rawFiles.map(({ extractedImages, ...rest }) => {
     const imageCount = Array.isArray(extractedImages) ? extractedImages.length : 0;
     return imageCount > 0 ? { ...rest, imageCount } : rest;
