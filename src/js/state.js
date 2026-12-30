@@ -1,7 +1,7 @@
 // js/state.js
 // Centralized state, DOM element selectors, LocalStorage keys, and core utilities.
 
-export const APP_VERSION = '2.30.0';
+export const APP_VERSION = '2.31.0';
 
 export const LS = {
   cur: 'zm.current',
@@ -9,9 +9,7 @@ export const LS = {
   token: 'zm.token',
   gated: 'zm.gated',
   effort: 'zm.effort',
-  ctx: 'zm.ctx',
   searchDepth: 'zm.searchDepth',
-  toolTurns: 'zm.toolTurns',
   activePlugins: 'zm.plugins.active',
   theme: 'zm.theme',
   themeMode: 'zm.theme.mode',
@@ -60,8 +58,6 @@ export const el = {
   chatParamsGroup: $('chat-params-group'),
   effort: $('effort'),
   searchDepth: $('search-depth'),
-  toolTurns: $('tool-turns'),
-  ctx: $('ctx'),
 
   imageParamsGroup: $('image-params-group'),
   imageBar: $('image-params-group'),
@@ -165,8 +161,6 @@ export const state = {
   currentId: getStorageItem(LS.cur) || null,
   currentConv: null,
   effort: getStorageItem(LS.effort) || '',
-  ctxN: parseInt(getStorageItem(LS.ctx), 10),
-  toolMaxTurns: parseInt(getStorageItem(LS.toolTurns), 10),
   searchDepth: getStorageItem(LS.searchDepth) || 'standard',
   asrModel: getStorageItem(LS.asrModel) || 'bytedance/doubao-seed-asr-2.0',
   vadEngine: getStorageItem(LS.vadEngine) || 'energy',
@@ -200,9 +194,6 @@ export function isCurrentConvBusy() {
 export function hasAnyActiveSession() {
   return state.activeSessions.size > 0;
 }
-
-if (isNaN(state.ctxN)) state.ctxN = 20;
-if (isNaN(state.toolMaxTurns)) state.toolMaxTurns = 20;
 
 export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

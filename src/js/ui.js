@@ -770,9 +770,6 @@ export function syncParamPicker(selectEl) {
 export function initParamPickers() {
   const selects = [
     el.effort,
-    el.searchDepth,
-    el.toolTurns,
-    el.ctx,
     el.imageSize,
     el.imageQuality,
     el.imageBackground

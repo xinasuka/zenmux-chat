@@ -588,10 +588,14 @@ export function syncEffort() {
   const m = state.modelMeta[state.model];
   const can = hasReasoning(m || { id: state.model });
   const unknown = !m;
-  el.effort.disabled = !can && !unknown;
+  const show = can || unknown;
+  el.effort.disabled = !show;
   el.effort.title = can
     ? t('params.effortTitleSupported')
     : (unknown ? t('params.effortTitleLoading') : t('params.effortTitleUnsupported'));
+  if (el.chatParamsGroup) {
+    el.chatParamsGroup.classList.toggle('hide-reasoning', !show);
+  }
   syncParamPicker(el.effort);
 }
 
@@ -953,6 +957,10 @@ export function renderSettingsState() {
   updateSettingsCharCount();
   if (el.settingsShareTtl) {
     el.settingsShareTtl.value = String(state.shareTtlDays || 7);
+  }
+  if (el.searchDepth) {
+    el.searchDepth.value = state.searchDepth || 'standard';
+    syncSettingsPicker(el.searchDepth);
   }
   syncThemePillsUI(state.themeMode);
   renderMemoryManagerUI();
@@ -1625,6 +1633,7 @@ function initEventListeners() {
 
   if (el.logout) {
     el.logout.addEventListener('click', () => {
+      closeSettingsModal();
       abortAllSessions();
       state.drafts.clear();
       state.unreadDoneIds.clear();
@@ -1708,22 +1717,7 @@ function initEventListeners() {
     el.searchDepth.addEventListener('change', () => {
       state.searchDepth = el.searchDepth.value;
       localStorage.setItem(LS.searchDepth, state.searchDepth);
-    });
-  }
-
-  if (el.toolTurns) {
-    el.toolTurns.addEventListener('change', () => {
-      state.toolMaxTurns = parseInt(el.toolTurns.value, 10);
-      if (isNaN(state.toolMaxTurns)) state.toolMaxTurns = 20;
-      localStorage.setItem(LS.toolTurns, String(state.toolMaxTurns));
-    });
-  }
-
-  if (el.ctx) {
-    el.ctx.addEventListener('change', () => {
-      state.ctxN = parseInt(el.ctx.value, 10);
-      if (isNaN(state.ctxN)) state.ctxN = 20;
-      localStorage.setItem(LS.ctx, String(state.ctxN));
+      syncSettingsPicker(el.searchDepth);
     });
   }
 
@@ -2047,8 +2041,6 @@ export async function initApp() {
   if (el.model) el.model.value = state.model;
   if (el.effort) el.effort.value = state.effort;
   if (el.searchDepth) el.searchDepth.value = state.searchDepth;
-  if (el.toolTurns) el.toolTurns.value = String(state.toolMaxTurns);
-  if (el.ctx) el.ctx.value = String(state.ctxN);
   if (el.imageSize) el.imageSize.value = state.imageSize;
   if (el.imageQuality) el.imageQuality.value = state.imageQuality;
   if (el.imageBackground) el.imageBackground.value = state.imageBackground;

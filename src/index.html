@@ -130,56 +130,6 @@
       <select id="model" class="sr-only-select" title="Select Model" data-i18n-title="topbar.modelPickerTitle" tabindex="-1" aria-hidden="true">
         <option value="" data-i18n="topbar.modelLoading">Loading models...</option>
       </select>
-      <div id="topbar-params">
-        <div id="chat-params-group" class="chat-params-group">
-          <select id="effort" class="mini-sel" title="Reasoning Effort: Only applies to reasoning models" data-i18n-title="params.effortTitle" data-page-node-id="Keko3APNkL6UvQYoOD6iGH">
-            <option value="" data-i18n="params.effortDefault" data-page-node-id="qF9tqF0DJTIS6GdDDYouwN">Reasoning Default</option>
-            <option value="minimal" data-i18n="params.effortMinimal" data-page-node-id="Ljwk1WxkRVNeWwKlK83Sn9">Reasoning Minimal</option>
-            <option value="low" data-i18n="params.effortLow" data-page-node-id="ctmvOc5ls1MSYrDkD4Deor">Reasoning Low</option>
-            <option value="medium" data-i18n="params.effortMedium" data-page-node-id="qOwJelW5GOKsGMSGUBUW6G">Reasoning Medium</option>
-            <option value="high" data-i18n="params.effortHigh" data-page-node-id="Z908yTzxkFHEHwByZulPkF">Reasoning High</option>
-            <option value="off" data-i18n="params.effortOff" data-page-node-id="cllAylE3b7XDBoJmiifFdJ">Reasoning Off</option>
-          </select>
-          <select id="search-depth" class="mini-sel" title="Web Search Depth: Quick, Standard, Deep, or Pro" data-i18n-title="params.searchDepthTitle">
-            <option value="standard" data-i18n="params.searchDepthStandard">Search Standard</option>
-            <option value="quick" data-i18n="params.searchDepthQuick">Search Quick</option>
-            <option value="deep" data-i18n="params.searchDepthDeep">Search Deep</option>
-            <option value="pro" data-i18n="params.searchDepthPro">Search Pro</option>
-          </select>
-          <select id="tool-turns" class="mini-sel" title="Max Tool Turns: Default 20, Deep 50, Pro 100, or Unlimited" data-i18n-title="params.toolTurnsTitle">
-            <option value="20" data-i18n="params.toolTurns20">Tools 20</option>
-            <option value="50" data-i18n="params.toolTurns50">Tools 50</option>
-            <option value="100" data-i18n="params.toolTurns100">Tools 100</option>
-            <option value="0" data-i18n="params.toolTurnsUnlimited">Tools Unlimited</option>
-          </select>
-          <select id="ctx" class="mini-sel" title="Context Length: Compact, Standard, Long, or Full" data-i18n-title="params.ctxTitle" data-page-node-id="CPXMId9mE3ArVPDBwhoEyG">
-            <option value="10" data-i18n="params.ctx10" data-page-node-id="25UPVGiBiDIuEPYN6fs3wS">Context Compact</option>
-            <option value="20" data-i18n="params.ctx20" data-page-node-id="keiOmwFkrVWiWZtbR4w7bn">Context Standard</option>
-            <option value="40" data-i18n="params.ctx40" data-page-node-id="PNHjQJubaEeJyznuZM5GEl">Context Long</option>
-            <option value="0" data-i18n="params.ctx0" data-page-node-id="CRurP9qDThQztl86X1tU4t">Context Full</option>
-          </select>
-        </div>
-        <div id="image-params-group" class="image-params-group hide">
-          <select id="image-size" class="mini-sel" title="Image Size and Aspect Ratio" data-i18n-title="params.imageSizeTitle">
-            <option value="auto" data-i18n="params.imageSizeAuto">Size Auto</option>
-            <option value="1024x1024" data-i18n="params.imageSize1024">Size 1:1 Square (1K)</option>
-            <option value="1536x1024" data-i18n="params.imageSize1536x1024">Size 3:2 Landscape</option>
-            <option value="1024x1536" data-i18n="params.imageSize1024x1536">Size 2:3 Portrait</option>
-            <option value="2k" data-i18n="params.imageSize2k">Size 2K Ultra</option>
-          </select>
-          <select id="image-quality" class="mini-sel" title="Image Quality and Fidelity" data-i18n-title="params.imageQualityTitle">
-            <option value="auto" data-i18n="params.imageQualityAuto">Quality Auto</option>
-            <option value="high" data-i18n="params.imageQualityHigh">Quality High</option>
-            <option value="medium" data-i18n="params.imageQualityMedium">Quality Standard</option>
-            <option value="low" data-i18n="params.imageQualityLow">Quality Fast</option>
-          </select>
-          <select id="image-bg" class="mini-sel" title="Background Transparency" data-i18n-title="params.imageBgTitle">
-            <option value="auto" data-i18n="params.imageBgAuto">Background Default</option>
-            <option value="transparent" data-i18n="params.imageBgTransparent">Background Transparent (PNG)</option>
-            <option value="opaque" data-i18n="params.imageBgOpaque">Background Opaque</option>
-          </select>
-        </div>
-      </div>
       <div class="spacer" data-page-node-id="188psDF9zupSFc3dpDJDTJ"></div>
       <button class="icon-btn" id="settings-btn" title="Preferences and System Instructions" data-i18n-title="topbar.settingsTitle">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
@@ -190,7 +140,6 @@
           </path>
         </svg>
       </button>
-      <button class="icon-btn" id="logout" data-page-node-id="n3QEetVbJGBPpwzDOGX3fm" data-i18n="topbar.logout">Log out</button>
     </div>
     <div id="thread" data-page-node-id="vdRCThaM6lrCnMeNZ6ZdVv">
       <div id="thread-inner" data-page-node-id="6mB71lyu8YYe1S2ndu6jmp"></div>
@@ -249,6 +198,36 @@
             <span class="btn-text" data-i18n="composer.pluginsText">Plugins</span>
             <span id="plugins-badge" class="plugin-count-badge">2</span>
           </button>
+          <div id="chat-params-group" class="chat-params-group">
+            <select id="effort" class="mini-sel" title="Reasoning Effort: Only applies to reasoning models" data-i18n-title="params.effortTitle" data-page-node-id="Keko3APNkL6UvQYoOD6iGH">
+              <option value="" data-i18n="params.effortDefault" data-page-node-id="qF9tqF0DJTIS6GdDDYouwN">Reasoning Default</option>
+              <option value="minimal" data-i18n="params.effortMinimal" data-page-node-id="Ljwk1WxkRVNeWwKlK83Sn9">Reasoning Minimal</option>
+              <option value="low" data-i18n="params.effortLow" data-page-node-id="ctmvOc5ls1MSYrDkD4Deor">Reasoning Low</option>
+              <option value="medium" data-i18n="params.effortMedium" data-page-node-id="qOwJelW5GOKsGMSGUBUW6G">Reasoning Medium</option>
+              <option value="high" data-i18n="params.effortHigh" data-page-node-id="Z908yTzxkFHEHwByZulPkF">Reasoning High</option>
+              <option value="off" data-i18n="params.effortOff" data-page-node-id="cllAylE3b7XDBoJmiifFdJ">Reasoning Off</option>
+            </select>
+          </div>
+          <div id="image-params-group" class="image-params-group hide">
+            <select id="image-size" class="mini-sel" title="Image Size and Aspect Ratio" data-i18n-title="params.imageSizeTitle">
+              <option value="auto" data-i18n="params.imageSizeAuto">Size Auto</option>
+              <option value="1024x1024" data-i18n="params.imageSize1024">Size 1:1 Square (1K)</option>
+              <option value="1536x1024" data-i18n="params.imageSize1536x1024">Size 3:2 Landscape</option>
+              <option value="1024x1536" data-i18n="params.imageSize1024x1536">Size 2:3 Portrait</option>
+              <option value="2k" data-i18n="params.imageSize2k">Size 2K Ultra</option>
+            </select>
+            <select id="image-quality" class="mini-sel" title="Image Quality and Fidelity" data-i18n-title="params.imageQualityTitle">
+              <option value="auto" data-i18n="params.imageQualityAuto">Quality Auto</option>
+              <option value="high" data-i18n="params.imageQualityHigh">Quality High</option>
+              <option value="medium" data-i18n="params.imageQualityMedium">Quality Standard</option>
+              <option value="low" data-i18n="params.imageQualityLow">Quality Fast</option>
+            </select>
+            <select id="image-bg" class="mini-sel" title="Background Transparency" data-i18n-title="params.imageBgTitle">
+              <option value="auto" data-i18n="params.imageBgAuto">Background Default</option>
+              <option value="transparent" data-i18n="params.imageBgTransparent">Background Transparent (PNG)</option>
+              <option value="opaque" data-i18n="params.imageBgOpaque">Background Opaque</option>
+            </select>
+          </div>
           <button id="voice-btn" class="composer-icon-btn" title="Voice input (click to speak, real-time speech-to-text)" data-i18n-title="composer.voiceTitle">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
@@ -426,6 +405,22 @@
               <option value="14" data-i18n="share.ttl14d">14 Days</option>
               <option value="30" data-i18n="share.ttl30d">30 Days</option>
               <option value="0" data-i18n="share.ttlPermanent">Permanent (FIFO Rotated)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Section: Web Search Depth -->
+        <div class="settings-section">
+          <div class="settings-section-header">
+            <label for="search-depth" class="settings-section-title" data-i18n="settings.searchDepthTitle">Web Search Depth</label>
+            <span class="settings-section-hint" data-i18n="settings.searchDepthHint">Controls how many sources search plugins retrieve per query.</span>
+          </div>
+          <div class="settings-select-wrap">
+            <select id="search-depth" class="settings-select" title="Web Search Depth: Quick, Standard, Deep, or Pro" data-i18n-title="params.searchDepthTitle">
+              <option value="standard" data-i18n="params.searchDepthStandard">Search Standard</option>
+              <option value="quick" data-i18n="params.searchDepthQuick">Search Quick</option>
+              <option value="deep" data-i18n="params.searchDepthDeep">Search Deep</option>
+              <option value="pro" data-i18n="params.searchDepthPro">Search Pro</option>
             </select>
           </div>
         </div>
@@ -608,7 +603,10 @@
       </div>
 
       <div class="settings-modal-footer">
-        <button type="button" id="settings-clear-btn" class="btn-ghost" data-i18n="settings.resetSettings">Reset All</button>
+        <div class="settings-footer-left">
+          <button type="button" id="settings-clear-btn" class="btn-ghost" data-i18n="settings.resetSettings">Reset All</button>
+          <button type="button" id="logout" class="btn-ghost btn-logout-settings" data-i18n="topbar.logout">Log out</button>
+        </div>
         <div class="footer-right-actions">
           <button type="button" id="settings-save-btn" class="btn-primary" data-i18n="settings.saveSettings">Save & Apply</button>
         </div>

@@ -318,8 +318,6 @@ export async function executeAssistantStream(userMsg, options = {}) {
     model: state.model,
     meta: state.modelMeta[state.model],
     effort: state.effort,
-    ctxN: state.ctxN,
-    toolMaxTurns: (typeof state.toolMaxTurns === 'number') ? state.toolMaxTurns : 20,
     searchDepth: state.searchDepth,
     instructions: state.instructions,
     instructionsEnabled: state.instructionsEnabled,
@@ -365,9 +363,8 @@ export async function executeAssistantStream(userMsg, options = {}) {
   };
 
   const hist = c.messages.filter((m) => m.content || (m.images && m.images.length));
-  const sliced = (config.ctxN > 0 ? hist.slice(-config.ctxN) : hist);
 
-  const history = sliced.map((m) => {
+  const history = hist.map((m) => {
     if (m.role === 'user' && m.images && m.images.length) {
       const parts = [];
       if (m.content && m.content.trim()) {
@@ -463,19 +460,12 @@ export async function executeAssistantStream(userMsg, options = {}) {
   let currentHistory = history;
 
   try {
-    let toolTurns = 0;
-    const maxTurns = config.toolMaxTurns;
     let lastCallSignature = '';
     let duplicateCallCount = 0;
     let isTerminatedEarly = false;
 
     while (true) {
       if (session.deleted) return;
-      if (maxTurns > 0 && toolTurns >= maxTurns) {
-        toast(config.lang === 'en' ? `Tool invocation limit reached (${maxTurns} turns), synthesizing final answer.` : `单轮工具调用已达上限 (${maxTurns} 次)，已自动停止调度并综合生成回答`, 'info');
-        isTerminatedEarly = true;
-        break;
-      }
       const payload = buildPayload(currentHistory, true);
       const streamResult = await runStream(payload);
       if (session.deleted) return;
@@ -507,8 +497,6 @@ export async function executeAssistantStream(userMsg, options = {}) {
         duplicateCallCount = 0;
         lastCallSignature = currentSignature;
       }
-
-      toolTurns++;
 
       if (session.acc && session.acc.trim()) {
         session.reasonAcc = (session.reasonAcc ? session.reasonAcc + '\n\n' : '') + session.acc.trim();

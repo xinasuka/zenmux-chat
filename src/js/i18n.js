@@ -201,6 +201,8 @@ export const TRANSLATIONS = {
 
       shareRetentionTitle: '分享链接默认保留时长',
       shareRetentionHint: '新建分享链接时的默认有效期限，可随时在分享弹窗中微调',
+      searchDepthTitle: '联网搜索深度',
+      searchDepthHint: '控制搜索插件每次查询检索的信源数量。',
 
       instructionsTitle: '定制你的专属 AI (个性化设定)',
       instructionsToggleTitle: '开启或暂停个性化设定',
@@ -604,6 +606,8 @@ export const TRANSLATIONS = {
 
       shareRetentionTitle: 'Default Share Retention',
       shareRetentionHint: 'Default lifespan for newly created share links, adjustable per share',
+      searchDepthTitle: 'Web Search Depth',
+      searchDepthHint: 'Controls how many sources search plugins retrieve per query.',
 
       instructionsTitle: 'Custom Instructions',
       instructionsToggleTitle: 'Enable or pause custom instructions',
