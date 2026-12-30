@@ -171,7 +171,8 @@ export function renderSessionBody(session, isFinal = false) {
   // 1. Collapsed-by-default Activity Trace (live 1-line status while running, hairline timeline rail when expanded)
   const hasRunningTool = Array.isArray(session.trace) && session.trace.some((s) => s && s.kind === 'tool' && s.status === 'running');
   const isActivelyTracing = !isFinal && (!session.acc || hasRunningTool);
-  const displayMs = session.thinkingMs || (session.thinkStartAt ? Math.max(0, Date.now() - session.thinkStartAt) : 0);
+  const liveEnd = (!isActivelyTracing && session.firstContentAt) ? session.firstContentAt : Date.now();
+  const displayMs = session.thinkingMs || (session.thinkStartAt ? Math.max(100, liveEnd - session.thinkStartAt) : 0);
 
   const traceEl = createActivityTraceElement({
     trace: session.trace,
@@ -351,6 +352,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
     trace: [],
     traceExpanded: false,
     thinkStartAt: null,
+    firstContentAt: null,
     thinkingMs: 0,
     activeSources: [],
     isSearching: false,
@@ -440,7 +442,8 @@ export async function executeAssistantStream(userMsg, options = {}) {
   };
   const freezeThinkingClock = () => {
     if (session.thinkStartAt && !session.thinkingMs) {
-      session.thinkingMs = Math.max(100, Date.now() - session.thinkStartAt);
+      const endAt = session.firstContentAt || Date.now();
+      session.thinkingMs = Math.max(100, endAt - session.thinkStartAt);
     }
   };
   const appendThoughtDelta = (text) => {
@@ -481,7 +484,10 @@ export async function executeAssistantStream(userMsg, options = {}) {
             session.reasonAcc += rDelta;
             appendThoughtDelta(rDelta);
           }
-          if (cDelta) session.acc += cDelta;
+          if (cDelta) {
+            if (!session.firstContentAt) session.firstContentAt = Date.now();
+            session.acc += cDelta;
+          }
           if (lastUsage) session.capturedUsage = lastUsage;
           scheduleSessionRender(session, done);
         });
@@ -620,6 +626,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
         session.reasonAcc = (session.reasonAcc ? session.reasonAcc + '\n\n' : '') + intermediate;
         appendThoughtDelta(intermediate);
         session.acc = '';
+        session.firstContentAt = null;
       }
 
       const toolCallId = activeCall.id || ('call_' + uid());
@@ -890,6 +897,7 @@ export async function executeImageGeneration(userMsg, options = {}) {
     trace: [],
     traceExpanded: false,
     thinkStartAt: null,
+    firstContentAt: null,
     thinkingMs: 0,
     activeSources: [],
     isSearching: false,

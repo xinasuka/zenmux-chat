@@ -1213,9 +1213,15 @@ export class PluginRegistry {
 
     switch (fnName) {
       case 'web_search':
-      case 'wsa_search':
         return {
           iconKey: 'search',
+          activeLabel: isEn ? 'Searching the web' : '正在联网搜索',
+          doneLabel: isEn ? 'Searched the web' : '已联网搜索',
+          query: clip(safeArgs.query, 48),
+        };
+      case 'wsa_search':
+        return {
+          iconKey: 'magnifier',
           activeLabel: isEn ? 'Searching the web' : '正在联网搜索',
           doneLabel: isEn ? 'Searched the web' : '已联网搜索',
           query: clip(safeArgs.query, 48),
@@ -1228,11 +1234,17 @@ export class PluginRegistry {
           query: formatUrl(safeArgs.url),
         };
       case 'scholar_search':
-      case 'openalex_search':
         return {
           iconKey: 'scholar',
           activeLabel: isEn ? 'Searching papers' : '正在检索文献',
           doneLabel: isEn ? 'Searched papers' : '已检索文献',
+          query: clip(safeArgs.query, 48),
+        };
+      case 'openalex_search':
+        return {
+          iconKey: 'openalex',
+          activeLabel: isEn ? 'Searching OpenAlex' : '正在检索 OpenAlex',
+          doneLabel: isEn ? 'Searched OpenAlex' : '已检索 OpenAlex',
           query: clip(safeArgs.query, 48),
         };
       case 'wiki_search':

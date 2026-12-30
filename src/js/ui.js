@@ -207,18 +207,20 @@ export function updateSidebarFooter() {
 
 const TRACE_ICON_SVGS = {
   brain: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"></path><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"></path><path d="M12 5v13"></path></svg>',
-  search: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>',
-  doc: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>',
-  scholar: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>',
-  book: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>',
-  news: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path><path d="M18 14h-8"></path><path d="M15 18h-5"></path><path d="M10 6h8v4h-8V6Z"></path></svg>',
-  weather: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>',
-  github: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>',
-  chart: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>',
-  code: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>',
-  memory: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>',
-  compact: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>',
-  tool: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>',
+  search: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>',
+  magnifier: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"></circle><line x1="21" y1="21" x2="16.5" y2="16.5"></line></svg>',
+  doc: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>',
+  scholar: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>',
+  openalex: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"></circle><circle cx="6" cy="17" r="2.5"></circle><circle cx="18" cy="17" r="2.5"></circle><line x1="10.7" y1="7.2" x2="7.3" y2="14.8"></line><line x1="13.3" y1="7.2" x2="16.7" y2="14.8"></line><line x1="8.5" y1="17" x2="15.5" y2="17"></line></svg>',
+  book: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>',
+  news: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"></path><path d="M18 14h-8"></path><path d="M15 18h-5"></path><path d="M10 6h8v4h-8V6Z"></path></svg>',
+  weather: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>',
+  github: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>',
+  chart: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>',
+  code: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>',
+  memory: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>',
+  compact: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>',
+  tool: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>',
   chevron: '<svg class="activity-summary-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>',
 };
 
@@ -265,50 +267,31 @@ export function createActivityTraceElement({ trace, reasoning, thinkingMs, isLiv
   const summary = document.createElement('summary');
   summary.className = 'activity-summary';
 
-  const toolSteps = hasTrace ? trace.filter((s) => s && s.kind === 'tool') : [];
-  const toolCount = toolSteps.length;
-  const hasThought = hasTrace ? trace.some((s) => s && s.kind === 'thought' && s.text && s.text.trim()) : hasReasoning;
   const runningTool = isLive && hasTrace
     ? [...trace].reverse().find((s) => s && s.kind === 'tool' && s.status === 'running')
     : null;
 
-  let iconHtml = TRACE_ICON_SVGS.brain;
-  let iconClass = 'activity-summary-icon';
+  let summaryIconHtml = '';
   let labelText = '';
   let queryText = '';
 
   if (isLive && runningTool) {
-    iconHtml = '<span class="trace-mini-spinner"></span>';
-    iconClass += ' is-spinning';
-    labelText = runningTool.activeLabel || t('chat.thinkingLive');
+    summaryIconHtml = '<span class="activity-summary-icon is-spinning" aria-hidden="true"><span class="trace-mini-spinner"></span></span>';
+    labelText = runningTool.activeLabel || t('chat.workingLive');
     queryText = runningTool.query || '';
   } else if (isLive) {
-    iconClass += ' is-pulsing';
+    summaryIconHtml = '<span class="activity-summary-icon is-spinning" aria-hidden="true"><span class="trace-mini-spinner"></span></span>';
     labelText = (thinkingMs >= 2000)
-      ? t('chat.thinkingLiveSec', { duration: formatThinkingDuration(thinkingMs, lang) })
-      : t('chat.thinkingLive');
-  } else if (thinkingMs > 0 && toolCount > 0) {
-    const dur = formatThinkingDuration(thinkingMs, lang);
-    labelText = toolCount === 1
-      ? t('chat.thoughtDurationOneTool', { duration: dur })
-      : t('chat.thoughtDurationTools', { duration: dur, count: toolCount });
+      ? t('chat.workingLiveSec', { duration: formatThinkingDuration(thinkingMs, lang) })
+      : t('chat.workingLive');
   } else if (thinkingMs > 0) {
-    labelText = t('chat.thoughtDuration', { duration: formatThinkingDuration(thinkingMs, lang) });
-  } else if (toolCount > 0 && !hasThought) {
-    iconHtml = TRACE_ICON_SVGS.tool;
-    labelText = toolCount === 1
-      ? t('chat.usedOneTool')
-      : t('chat.usedTools', { count: toolCount });
-  } else if (toolCount > 0) {
-    const durLabel = t('chat.thinkingProcess');
-    const toolLabel = toolCount === 1 ? t('chat.usedOneTool') : t('chat.usedTools', { count: toolCount });
-    labelText = `${durLabel} · ${toolLabel}`;
+    labelText = t('chat.workedDuration', { duration: formatThinkingDuration(thinkingMs, lang) });
   } else {
-    labelText = t('chat.thinkingProcess');
+    labelText = t('chat.workedNoDuration');
   }
 
   summary.innerHTML =
-    `<span class="${iconClass}" aria-hidden="true">${iconHtml}</span>` +
+    summaryIconHtml +
     `<span class="activity-summary-label">${esc(labelText)}</span>` +
     (queryText ? `<span class="activity-summary-query" title="${esc(queryText)}">${esc(queryText)}</span>` : '') +
     TRACE_ICON_SVGS.chevron;
@@ -316,16 +299,23 @@ export function createActivityTraceElement({ trace, reasoning, thinkingMs, isLiv
   const rail = document.createElement('div');
   rail.className = 'activity-rail';
 
+  const renderThoughtStep = (text) => {
+    const row = document.createElement('div');
+    row.className = 'trace-step trace-thought';
+    row.innerHTML =
+      `<span class="trace-step-gutter" aria-hidden="true">${TRACE_ICON_SVGS.brain}</span>` +
+      `<div class="trace-step-main">` +
+        `<div class="trace-thought-title">${esc(t('chat.thoughtStepLabel'))}</div>` +
+        `<div class="trace-thought-body">${renderMd(text)}</div>` +
+      `</div>`;
+    rail.appendChild(row);
+  };
+
   if (hasTrace) {
     trace.forEach((step) => {
       if (!step) return;
       if (step.kind === 'thought' && step.text && step.text.trim()) {
-        const row = document.createElement('div');
-        row.className = 'trace-step trace-thought';
-        row.innerHTML =
-          '<span class="trace-node" aria-hidden="true"></span>' +
-          `<div class="trace-thought-body">${renderMd(step.text)}</div>`;
-        rail.appendChild(row);
+        renderThoughtStep(step.text);
       } else if (step.kind === 'tool') {
         const isRunning = step.status === 'running';
         const isError = step.status === 'error';
@@ -335,25 +325,19 @@ export function createActivityTraceElement({ trace, reasoning, thinkingMs, isLiv
           + (isError ? ' is-error' : '');
         const iconSvg = TRACE_ICON_SVGS[step.iconKey] || TRACE_ICON_SVGS.tool;
         const stepLabel = isRunning ? (step.activeLabel || '') : (step.doneLabel || step.activeLabel || '');
-        const metaHtml = isRunning
-          ? '<span class="trace-mini-spinner" aria-hidden="true"></span>'
-          : (step.meta ? esc(step.meta) : '');
+        const metaText = isRunning ? '' : (step.meta ? esc(step.meta) : '');
         row.innerHTML =
-          '<span class="trace-node" aria-hidden="true"></span>' +
-          `<span class="trace-tool-icon" aria-hidden="true">${iconSvg}</span>` +
-          `<span class="trace-tool-label">${esc(stepLabel)}</span>` +
-          (step.query ? `<span class="trace-tool-query" title="${esc(step.query)}">${esc(step.query)}</span>` : '') +
-          `<span class="trace-tool-meta">${metaHtml}</span>`;
+          `<span class="trace-step-gutter" aria-hidden="true">${isRunning ? '<span class="trace-mini-spinner"></span>' : iconSvg}</span>` +
+          `<div class="trace-step-main trace-tool-row">` +
+            `<span class="trace-tool-label">${esc(stepLabel)}</span>` +
+            (step.query ? `<span class="trace-tool-query" title="${esc(step.query)}">${esc(step.query)}</span>` : '') +
+            (metaText ? `<span class="trace-tool-meta">${metaText}</span>` : '') +
+          `</div>`;
         rail.appendChild(row);
       }
     });
   } else if (hasReasoning) {
-    const row = document.createElement('div');
-    row.className = 'trace-step trace-thought';
-    row.innerHTML =
-      '<span class="trace-node" aria-hidden="true"></span>' +
-      `<div class="trace-thought-body">${renderMd(reasoning)}</div>`;
-    rail.appendChild(row);
+    renderThoughtStep(reasoning);
   }
 
   details.appendChild(summary);
