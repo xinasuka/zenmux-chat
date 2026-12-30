@@ -11,7 +11,7 @@ import {
   estimateTextTokens,
 } from './compaction.js';
 import { renderMd, renderParts } from './markdown.js';
-import { appendBubble, createActivityTraceElement, createActionsToolbar, createImageCard, TitleExtractor, toast, updateSidebarFooter } from './ui.js';
+import { appendBubble, createActivityTraceElement, updateActivityTraceElement, createActionsToolbar, createImageCard, TitleExtractor, toast, updateSidebarFooter } from './ui.js';
 import { t } from './i18n.js';
 
 export function explainError(raw, status) {
@@ -166,32 +166,66 @@ export function renderSessionBody(session, isFinal = false) {
   const col = session && session.mountedBodyEl;
   if (!session || !isSessionVisible(session) || !isBodyConnected(col)) return;
 
-  col.innerHTML = '';
-
-  // 1. Collapsed-by-default Activity Trace (live 1-line status while running, hairline timeline rail when expanded)
+  // Persistent in-place DOM patching (never wipes col.innerHTML during streaming,
+  // eliminating outer header flicker and preserving click responsiveness on <summary>).
+  const hasTraceContent = (Array.isArray(session.trace) && session.trace.length > 0)
+    || (typeof session.reasonAcc === 'string' && session.reasonAcc.trim().length > 0);
   const hasRunningTool = Array.isArray(session.trace) && session.trace.some((s) => s && s.kind === 'tool' && s.status === 'running');
   const isActivelyTracing = !isFinal && (!session.acc || hasRunningTool);
   const liveEnd = (!isActivelyTracing && session.firstContentAt) ? session.firstContentAt : Date.now();
   const displayMs = session.thinkingMs || (session.thinkStartAt ? Math.max(100, liveEnd - session.thinkStartAt) : 0);
 
-  const traceEl = createActivityTraceElement({
-    trace: session.trace,
-    reasoning: session.reasonAcc,
-    thinkingMs: displayMs,
-    isLive: isActivelyTracing,
-    isOpen: !!session.traceExpanded,
-    onToggle: (open) => {
-      session.traceExpanded = open;
-    },
-  });
-  if (traceEl) col.appendChild(traceEl);
+  if (hasTraceContent) {
+    if (!session.mountedTraceEl || session.mountedTraceEl.parentNode !== col) {
+      const traceEl = createActivityTraceElement({
+        trace: session.trace,
+        reasoning: session.reasonAcc,
+        thinkingMs: displayMs,
+        isLive: isActivelyTracing,
+        isOpen: !!session.traceExpanded,
+        expandedThoughts: session.expandedThoughts,
+        onToggle: (open) => {
+          session.traceExpanded = open;
+        },
+      });
+      if (traceEl) {
+        if (session.mountedTextEl && session.mountedTextEl.parentNode === col && typeof col.insertBefore === 'function') {
+          col.insertBefore(traceEl, session.mountedTextEl);
+        } else {
+          col.appendChild(traceEl);
+        }
+        session.mountedTraceEl = traceEl;
+      }
+    } else {
+      updateActivityTraceElement(session.mountedTraceEl, {
+        trace: session.trace,
+        reasoning: session.reasonAcc,
+        thinkingMs: displayMs,
+        isLive: isActivelyTracing,
+        expandedThoughts: session.expandedThoughts,
+      });
+    }
+  }
 
-  // 2. Markdown Response
   if (session.acc || !isFinal) {
-    const textNode = document.createElement('div');
-    textNode.className = 'msg-text';
-    textNode.innerHTML = renderMd(session.acc) + (isFinal ? '' : '<span class="caret"></span>');
-    col.appendChild(textNode);
+    if (!session.mountedTextEl || session.mountedTextEl.parentNode !== col) {
+      const textNode = document.createElement('div');
+      textNode.className = 'msg-text';
+      col.appendChild(textNode);
+      session.mountedTextEl = textNode;
+      session.lastRenderedTextKey = '';
+    }
+    const textKey = `${isFinal ? '1' : '0'}:${session.acc}`;
+    if (session.lastRenderedTextKey !== textKey) {
+      session.lastRenderedTextKey = textKey;
+      session.mountedTextEl.innerHTML = renderMd(session.acc) + (isFinal ? '' : '<span class="caret"></span>');
+    }
+  } else if (session.mountedTextEl && session.mountedTextEl.parentNode === col) {
+    if (typeof col.removeChild === 'function') {
+      col.removeChild(session.mountedTextEl);
+    }
+    session.mountedTextEl = null;
+    session.lastRenderedTextKey = '';
   }
 }
 
@@ -237,6 +271,9 @@ export function detachSessionDom(convId) {
   }
   session.rafId = null;
   session.mountedBodyEl = null;
+  session.mountedTraceEl = null;
+  session.mountedTextEl = null;
+  session.lastRenderedTextKey = '';
   session.mountedSkeletonEl = null;
 }
 
@@ -351,6 +388,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
     reasonAcc: '',
     trace: [],
     traceExpanded: false,
+    expandedThoughts: new Set(),
     thinkStartAt: null,
     firstContentAt: null,
     thinkingMs: 0,
@@ -361,6 +399,9 @@ export async function executeAssistantStream(userMsg, options = {}) {
     basePromptTokens: null,
     imageElapsed: 0,
     mountedBodyEl: null,
+    mountedTraceEl: null,
+    mountedTextEl: null,
+    lastRenderedTextKey: '',
     mountedSkeletonEl: null,
     rafId: null,
   };
@@ -896,6 +937,7 @@ export async function executeImageGeneration(userMsg, options = {}) {
     reasonAcc: '',
     trace: [],
     traceExpanded: false,
+    expandedThoughts: new Set(),
     thinkStartAt: null,
     firstContentAt: null,
     thinkingMs: 0,
@@ -906,6 +948,9 @@ export async function executeImageGeneration(userMsg, options = {}) {
     basePromptTokens: null,
     imageElapsed: 0,
     mountedBodyEl: null,
+    mountedTraceEl: null,
+    mountedTextEl: null,
+    lastRenderedTextKey: '',
     mountedSkeletonEl: null,
     rafId: null,
   };

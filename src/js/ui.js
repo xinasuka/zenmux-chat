@@ -222,6 +222,7 @@ const TRACE_ICON_SVGS = {
   compact: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>',
   tool: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>',
   chevron: '<svg class="activity-summary-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>',
+  thoughtChevron: '<svg class="trace-thought-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>',
 };
 
 function getMonogramHue(host) {
@@ -248,15 +249,245 @@ export function formatThinkingDuration(ms, lang = (state && state.lang) || 'zh')
   return rem > 0 ? `${mins} 分 ${rem} 秒` : `${mins} 分钟`;
 }
 
-export function createActivityTraceElement({ trace, reasoning, thinkingMs, isLive = false, isOpen = false, onToggle } = {}) {
+function buildThoughtRow(stepIdx, details) {
+  const row = document.createElement('div');
+  row.className = 'trace-step trace-thought';
+  row.setAttribute('data-step-kind', 'thought');
+  row._stepKind = 'thought';
+  row._stepIdx = stepIdx;
+  row._lastText = '';
+
+  const gutter = document.createElement('span');
+  gutter.className = 'trace-step-gutter';
+  gutter.setAttribute('aria-hidden', 'true');
+  gutter.innerHTML = TRACE_ICON_SVGS.brain;
+
+  const thoughtDetails = document.createElement('details');
+  thoughtDetails.className = 'trace-thought-details';
+  thoughtDetails.open = Boolean(details._expandedThoughts && details._expandedThoughts.has(stepIdx));
+  thoughtDetails.addEventListener('toggle', () => {
+    const set = details._expandedThoughts;
+    if (!set) return;
+    if (thoughtDetails.open) set.add(stepIdx);
+    else set.delete(stepIdx);
+  });
+
+  const thoughtSummary = document.createElement('summary');
+  thoughtSummary.className = 'trace-thought-summary';
+  const titleEl = document.createElement('span');
+  titleEl.className = 'trace-thought-title';
+  titleEl.textContent = t('chat.thoughtStepLabel');
+  thoughtSummary.appendChild(titleEl);
+  const chevronWrap = document.createElement('span');
+  chevronWrap.setAttribute('aria-hidden', 'true');
+  chevronWrap.innerHTML = TRACE_ICON_SVGS.thoughtChevron;
+  thoughtSummary.appendChild(chevronWrap);
+
+  const body = document.createElement('div');
+  body.className = 'trace-thought-body';
+
+  thoughtDetails.appendChild(thoughtSummary);
+  thoughtDetails.appendChild(body);
+  row.appendChild(gutter);
+  row.appendChild(thoughtDetails);
+
+  row._thoughtDetails = thoughtDetails;
+  row._titleEl = titleEl;
+  row._bodyEl = body;
+  return row;
+}
+
+function buildToolRow(stepIdx) {
+  const row = document.createElement('div');
+  row.className = 'trace-step trace-tool';
+  row.setAttribute('data-step-kind', 'tool');
+  row._stepKind = 'tool';
+  row._stepIdx = stepIdx;
+  row._toolKey = '';
+
+  const gutter = document.createElement('span');
+  gutter.className = 'trace-step-gutter';
+  gutter.setAttribute('aria-hidden', 'true');
+
+  const main = document.createElement('div');
+  main.className = 'trace-step-main trace-tool-row';
+
+  const labelEl = document.createElement('span');
+  labelEl.className = 'trace-tool-label';
+
+  const queryEl = document.createElement('span');
+  queryEl.className = 'trace-tool-query hide';
+
+  const metaEl = document.createElement('span');
+  metaEl.className = 'trace-tool-meta hide';
+
+  main.appendChild(labelEl);
+  main.appendChild(queryEl);
+  main.appendChild(metaEl);
+  row.appendChild(gutter);
+  row.appendChild(main);
+
+  row._gutterEl = gutter;
+  row._labelEl = labelEl;
+  row._queryEl = queryEl;
+  row._metaEl = metaEl;
+  return row;
+}
+
+export function updateActivityTraceElement(details, { trace, reasoning, thinkingMs = 0, isLive = false, expandedThoughts } = {}) {
+  if (!details) return details;
+  if (expandedThoughts !== undefined) {
+    details._expandedThoughts = expandedThoughts;
+  }
+
+  const hasTrace = Array.isArray(trace) && trace.length > 0;
+  const hasReasoning = typeof reasoning === 'string' && reasoning.trim().length > 0;
+  const lang = (state && state.lang) || 'zh';
+
+  details.classList.toggle('is-live', !!isLive);
+
+  // 1. Update persistent <summary> children ONLY when content/state changes (zero flicker, instant clicks)
+  const runningTool = isLive && hasTrace
+    ? [...trace].reverse().find((s) => s && s.kind === 'tool' && s.status === 'running')
+    : null;
+
+  let labelText = '';
+  let queryText = '';
+  if (isLive && runningTool) {
+    labelText = runningTool.activeLabel || t('chat.workingLive');
+    queryText = runningTool.query || '';
+  } else if (isLive) {
+    labelText = (thinkingMs >= 2000)
+      ? t('chat.workingLiveSec', { duration: formatThinkingDuration(thinkingMs, lang) })
+      : t('chat.workingLive');
+  } else if (thinkingMs > 0) {
+    labelText = t('chat.workedDuration', { duration: formatThinkingDuration(thinkingMs, lang) });
+  } else {
+    labelText = t('chat.workedNoDuration');
+  }
+
+  const summaryKey = `${isLive ? 1 : 0}|${labelText}|${queryText}`;
+  if (details._summaryKey !== summaryKey) {
+    details._summaryKey = summaryKey;
+    if (details._iconEl) {
+      details._iconEl.classList.toggle('hide', !isLive);
+    }
+    if (details._labelEl && details._labelEl.textContent !== labelText) {
+      details._labelEl.textContent = labelText;
+    }
+    if (details._queryEl) {
+      details._queryEl.classList.toggle('hide', !queryText);
+      if (queryText) {
+        details._queryEl.textContent = queryText;
+        details._queryEl.title = queryText;
+      }
+    }
+  }
+
+  // 2. Patch inner timeline steps in-place so nested <details class="trace-thought-details"> never resets
+  const rail = details._railEl;
+  if (!rail) return details;
+
+  const steps = [];
+  if (hasTrace) {
+    trace.forEach((step) => {
+      if (!step) return;
+      if (step.kind === 'thought' && step.text && step.text.trim()) {
+        steps.push({ kind: 'thought', text: step.text });
+      } else if (step.kind === 'tool') {
+        steps.push(step);
+      }
+    });
+  } else if (hasReasoning) {
+    steps.push({ kind: 'thought', text: reasoning });
+  }
+
+  const thoughtLabel = t('chat.thoughtStepLabel');
+
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    let row = rail.children[i];
+    if (!row || row._stepKind !== step.kind) {
+      const nextRow = step.kind === 'thought' ? buildThoughtRow(i, details) : buildToolRow(i);
+      if (row && typeof rail.replaceChild === 'function') {
+        rail.replaceChild(nextRow, row);
+      } else if (row && typeof row.replaceWith === 'function') {
+        row.replaceWith(nextRow);
+      } else {
+        rail.appendChild(nextRow);
+      }
+      row = nextRow;
+    }
+
+    if (step.kind === 'thought') {
+      row._stepIdx = i;
+      if (row._titleEl && row._titleEl.textContent !== thoughtLabel) {
+        row._titleEl.textContent = thoughtLabel;
+      }
+      if (details._expandedThoughts && row._thoughtDetails) {
+        const shouldOpen = details._expandedThoughts.has(i);
+        if (row._thoughtDetails.open !== shouldOpen) {
+          row._thoughtDetails.open = shouldOpen;
+        }
+      }
+      if (row._lastText !== step.text) {
+        row._lastText = step.text;
+        row._bodyEl.innerHTML = renderMd(step.text);
+      }
+    } else {
+      const isRunning = step.status === 'running';
+      const isError = step.status === 'error';
+      const stepLabel = isRunning ? (step.activeLabel || '') : (step.doneLabel || step.activeLabel || '');
+      const queryVal = step.query || '';
+      const metaVal = isRunning ? '' : (step.meta || '');
+      const toolKey = `${step.iconKey || 'tool'}|${isRunning ? 1 : 0}|${isError ? 1 : 0}|${stepLabel}|${queryVal}|${metaVal}`;
+      if (row._toolKey !== toolKey) {
+        const prevRunning = row.classList.contains('is-running');
+        const prevIcon = row._iconKey;
+        row._toolKey = toolKey;
+        row._iconKey = step.iconKey || 'tool';
+        row.classList.toggle('is-running', isRunning);
+        row.classList.toggle('is-error', isError);
+        if (prevRunning !== isRunning || prevIcon !== row._iconKey) {
+          const iconSvg = TRACE_ICON_SVGS[step.iconKey] || TRACE_ICON_SVGS.tool;
+          row._gutterEl.innerHTML = isRunning ? '<span class="trace-mini-spinner"></span>' : iconSvg;
+        }
+        row._labelEl.textContent = stepLabel;
+        row._queryEl.classList.toggle('hide', !queryVal);
+        if (queryVal) {
+          row._queryEl.textContent = queryVal;
+          row._queryEl.title = queryVal;
+        }
+        row._metaEl.classList.toggle('hide', !metaVal);
+        if (metaVal) {
+          row._metaEl.textContent = metaVal;
+        }
+      }
+    }
+  }
+
+  while (rail.children.length > steps.length) {
+    const extra = rail.children[rail.children.length - 1];
+    if (typeof rail.removeChild === 'function') {
+      rail.removeChild(extra);
+    } else {
+      rail.children.pop();
+    }
+  }
+
+  return details;
+}
+
+export function createActivityTraceElement({ trace, reasoning, thinkingMs, isLive = false, isOpen = false, expandedThoughts = null, onToggle } = {}) {
   const hasTrace = Array.isArray(trace) && trace.length > 0;
   const hasReasoning = typeof reasoning === 'string' && reasoning.trim().length > 0;
   if (!hasTrace && !hasReasoning) return null;
 
-  const lang = (state && state.lang) || 'zh';
   const details = document.createElement('details');
   details.className = 'activity-trace' + (isLive ? ' is-live' : '');
   details.open = !!isOpen;
+  details._expandedThoughts = expandedThoughts || new Set();
+  details._summaryKey = '';
 
   if (typeof onToggle === 'function') {
     details.addEventListener('toggle', () => {
@@ -267,81 +498,39 @@ export function createActivityTraceElement({ trace, reasoning, thinkingMs, isLiv
   const summary = document.createElement('summary');
   summary.className = 'activity-summary';
 
-  const runningTool = isLive && hasTrace
-    ? [...trace].reverse().find((s) => s && s.kind === 'tool' && s.status === 'running')
-    : null;
+  const iconEl = document.createElement('span');
+  iconEl.className = 'activity-summary-icon is-spinning' + (isLive ? '' : ' hide');
+  iconEl.setAttribute('aria-hidden', 'true');
+  iconEl.innerHTML = '<span class="trace-mini-spinner"></span>';
 
-  let summaryIconHtml = '';
-  let labelText = '';
-  let queryText = '';
+  const labelEl = document.createElement('span');
+  labelEl.className = 'activity-summary-label';
 
-  if (isLive && runningTool) {
-    summaryIconHtml = '<span class="activity-summary-icon is-spinning" aria-hidden="true"><span class="trace-mini-spinner"></span></span>';
-    labelText = runningTool.activeLabel || t('chat.workingLive');
-    queryText = runningTool.query || '';
-  } else if (isLive) {
-    summaryIconHtml = '<span class="activity-summary-icon is-spinning" aria-hidden="true"><span class="trace-mini-spinner"></span></span>';
-    labelText = (thinkingMs >= 2000)
-      ? t('chat.workingLiveSec', { duration: formatThinkingDuration(thinkingMs, lang) })
-      : t('chat.workingLive');
-  } else if (thinkingMs > 0) {
-    labelText = t('chat.workedDuration', { duration: formatThinkingDuration(thinkingMs, lang) });
-  } else {
-    labelText = t('chat.workedNoDuration');
-  }
+  const queryEl = document.createElement('span');
+  queryEl.className = 'activity-summary-query hide';
 
-  summary.innerHTML =
-    summaryIconHtml +
-    `<span class="activity-summary-label">${esc(labelText)}</span>` +
-    (queryText ? `<span class="activity-summary-query" title="${esc(queryText)}">${esc(queryText)}</span>` : '') +
-    TRACE_ICON_SVGS.chevron;
+  const chevronEl = document.createElement('span');
+  chevronEl.className = 'activity-summary-chevron-wrap';
+  chevronEl.setAttribute('aria-hidden', 'true');
+  chevronEl.innerHTML = TRACE_ICON_SVGS.chevron;
+
+  summary.appendChild(iconEl);
+  summary.appendChild(labelEl);
+  summary.appendChild(queryEl);
+  summary.appendChild(chevronEl);
 
   const rail = document.createElement('div');
   rail.className = 'activity-rail';
 
-  const renderThoughtStep = (text) => {
-    const row = document.createElement('div');
-    row.className = 'trace-step trace-thought';
-    row.innerHTML =
-      `<span class="trace-step-gutter" aria-hidden="true">${TRACE_ICON_SVGS.brain}</span>` +
-      `<div class="trace-step-main">` +
-        `<div class="trace-thought-title">${esc(t('chat.thoughtStepLabel'))}</div>` +
-        `<div class="trace-thought-body">${renderMd(text)}</div>` +
-      `</div>`;
-    rail.appendChild(row);
-  };
-
-  if (hasTrace) {
-    trace.forEach((step) => {
-      if (!step) return;
-      if (step.kind === 'thought' && step.text && step.text.trim()) {
-        renderThoughtStep(step.text);
-      } else if (step.kind === 'tool') {
-        const isRunning = step.status === 'running';
-        const isError = step.status === 'error';
-        const row = document.createElement('div');
-        row.className = 'trace-step trace-tool'
-          + (isRunning ? ' is-running' : '')
-          + (isError ? ' is-error' : '');
-        const iconSvg = TRACE_ICON_SVGS[step.iconKey] || TRACE_ICON_SVGS.tool;
-        const stepLabel = isRunning ? (step.activeLabel || '') : (step.doneLabel || step.activeLabel || '');
-        const metaText = isRunning ? '' : (step.meta ? esc(step.meta) : '');
-        row.innerHTML =
-          `<span class="trace-step-gutter" aria-hidden="true">${isRunning ? '<span class="trace-mini-spinner"></span>' : iconSvg}</span>` +
-          `<div class="trace-step-main trace-tool-row">` +
-            `<span class="trace-tool-label">${esc(stepLabel)}</span>` +
-            (step.query ? `<span class="trace-tool-query" title="${esc(step.query)}">${esc(step.query)}</span>` : '') +
-            (metaText ? `<span class="trace-tool-meta">${metaText}</span>` : '') +
-          `</div>`;
-        rail.appendChild(row);
-      }
-    });
-  } else if (hasReasoning) {
-    renderThoughtStep(reasoning);
-  }
-
   details.appendChild(summary);
   details.appendChild(rail);
+
+  details._iconEl = iconEl;
+  details._labelEl = labelEl;
+  details._queryEl = queryEl;
+  details._railEl = rail;
+
+  updateActivityTraceElement(details, { trace, reasoning, thinkingMs, isLive, expandedThoughts: details._expandedThoughts });
   return details;
 }
 
