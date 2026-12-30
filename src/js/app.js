@@ -1,7 +1,7 @@
 // js/app.js
 // Main entrypoint and orchestrator for ZenMux Chat.
 
-import { el, state, LS, uid, formatSize, getHostname, APP_VERSION, esc, hasImageGen, isFree, hasReasoning, getActiveSession, isConvBusy, isCurrentConvBusy, hasAnyActiveSession } from './state.js';
+import { el, state, LS, uid, formatSize, getHostname, APP_VERSION, DEFAULT_ASR_MODEL, esc, hasImageGen, isFree, hasReasoning, getActiveSession, isConvBusy, isCurrentConvBusy, hasAnyActiveSession } from './state.js';
 import { ZenMuxDB } from './db.js';
 import { initTheme, applyTheme, syncThemePillsUI } from './theme.js';
 import { MemoryStore, MAX_MEMORY_ITEMS } from './memory.js';
@@ -939,7 +939,7 @@ export function renderSettingsState() {
     el.settingsInstructionsToggle.checked = !!state.instructionsEnabled;
   }
   if (el.settingsAsrModel) {
-    el.settingsAsrModel.value = state.asrModel || 'bytedance/doubao-seed-asr-2.0';
+    el.settingsAsrModel.value = state.asrModel || DEFAULT_ASR_MODEL;
     syncSettingsPicker(el.settingsAsrModel);
   }
   if (el.settingsVadEngine) {
@@ -983,7 +983,7 @@ export function saveSettings() {
   const text = (el.settingsInstructions ? el.settingsInstructions.value : '').trim();
   const enabled = el.settingsInstructionsToggle ? el.settingsInstructionsToggle.checked : true;
   const memoryEnabled = el.settingsMemoryToggle ? el.settingsMemoryToggle.checked : true;
-  const asrModel = (el.settingsAsrModel ? el.settingsAsrModel.value : '') || 'bytedance/doubao-seed-asr-2.0';
+  const asrModel = (el.settingsAsrModel ? el.settingsAsrModel.value : '') || DEFAULT_ASR_MODEL;
   const vadEngine = (el.settingsVadEngine ? el.settingsVadEngine.value : '') || 'energy';
   const ttsModel = (el.settingsTtsModel ? el.settingsTtsModel.value : '') || 'browser';
   const ttsVoice = (el.settingsTtsVoice ? el.settingsTtsVoice.value : '') || 'Kore';

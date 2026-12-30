@@ -1,7 +1,8 @@
 // js/state.js
 // Centralized state, DOM element selectors, LocalStorage keys, and core utilities.
 
-export const APP_VERSION = '2.32.1';
+export const APP_VERSION = '2.32.2';
+export const DEFAULT_ASR_MODEL = 'qwen/qwen-audio-3.1-asr-flash';
 
 export const LS = {
   cur: 'zm.current',
@@ -162,7 +163,7 @@ export const state = {
   currentConv: null,
   effort: getStorageItem(LS.effort) || '',
   searchDepth: getStorageItem(LS.searchDepth) || 'standard',
-  asrModel: getStorageItem(LS.asrModel) || 'bytedance/doubao-seed-asr-2.0',
+  asrModel: getStorageItem(LS.asrModel) || DEFAULT_ASR_MODEL,
   vadEngine: getStorageItem(LS.vadEngine) || 'energy',
   ttsModel: getStorageItem(LS.ttsModel) || 'browser',
   ttsVoice: getStorageItem(LS.ttsVoice) || 'Kore',

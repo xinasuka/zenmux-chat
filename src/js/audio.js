@@ -5,7 +5,7 @@
 // 3. 纯原生 JavaScript 零依赖生成 16-Bit Linear PCM RIFF/WAV 二进制并编码为 Base64。
 // 4. 将切除静音后的有效语音载荷分发至 /api/audio 边缘网关完成云端 ASR 识别。
 
-import { state, el, LS } from './state.js';
+import { state, el, LS, DEFAULT_ASR_MODEL } from './state.js';
 import { sileroVAD } from './vad-onnx.js';
 import { t } from './i18n.js';
 
@@ -93,7 +93,7 @@ export function bufferToBase64(arrayBuffer) {
 /**
  * 核心语音转录客户端通信调度器
  */
-export async function transcribeAudio(base64Audio, model = 'bytedance/doubao-seed-asr-2.0', token = '') {
+export async function transcribeAudio(base64Audio, model = DEFAULT_ASR_MODEL, token = '') {
   const gateToken = token || state.token || localStorage.getItem(LS.token) || localStorage.getItem('zm.token') || '';
   const headers = {
     'Content-Type': 'application/json'
@@ -529,7 +529,7 @@ export class AudioRecorder {
       const base64Audio = bufferToBase64(wavArrayBuffer);
 
       // 读取设置中的 ASR 模型
-      const asrModel = state.asrModel || localStorage.getItem('zm.asr.model') || 'bytedance/doubao-seed-asr-2.0';
+      const asrModel = state.asrModel || localStorage.getItem('zm.asr.model') || DEFAULT_ASR_MODEL;
 
       // 调用边缘网关完成语音转文字
       const result = await transcribeAudio(base64Audio, asrModel);

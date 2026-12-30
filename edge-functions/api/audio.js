@@ -47,7 +47,7 @@ export async function onRequestPost(context) {
       return json({ error: '音频数据过大，单次语音输入请限制在 5 分钟以内' }, 413);
     }
 
-    const model = (payload.model && String(payload.model).trim()) || 'bytedance/doubao-seed-asr-2.0';
+    const model = (payload.model && String(payload.model).trim()) || 'qwen/qwen-audio-3.1-asr-flash';
     const format = (payload.format && String(payload.format).trim().toLowerCase()) || 'wav';
 
     // 4. 构造符合 ZenMux ASR 统一规范的 JSON 载荷
@@ -96,9 +96,11 @@ export async function onRequestPost(context) {
       } catch (_) {}
 
       // 友好化异常诊断与优雅降级：
-      // 当上游返回 500 且包含 "Server encountered an unexpected error"（通常由音频无有效人声、过短或纯杂音导致模型解码异常），
+      // 当上游返回 500 unexpected error 或 400 ASR_RESPONSE_HAVE_NO_WORDS（通常由音频无有效人声、过短或纯杂音导致），
       // 优雅降级返回空文本结果，避免向前端抛出惊扰用户的原始服务端异常
-      if (upstreamRes.status === 500 && (errMsg.includes('unexpected error') || errMsg.includes('Server encountered an unexpected error'))) {
+      const isNoSpeech400 = upstreamRes.status === 400 && /ASR_RESPONSE_HAVE_NO_WORDS|no[_\s-]*words|no[_\s-]*speech/i.test(errMsg);
+      const isUnexpected500 = upstreamRes.status === 500 && (errMsg.includes('unexpected error') || errMsg.includes('Server encountered an unexpected error'));
+      if (isNoSpeech400 || isUnexpected500) {
         return json({
           text: '',
           notice: '未能识别到有效语音内容（音频过短或未检测到清晰人声）'
