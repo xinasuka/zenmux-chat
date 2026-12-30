@@ -36,7 +36,10 @@
 * **Native Image Generation Studio**: Choose image-capable models (e.g. gpt-image-2, FLUX) to morph the interface into an image creation studio with custom aspect ratios (1:1, 3:2, 2:3), rendering quality, transparent PNG backgrounds, and zero-cloud-trace IndexedDB local persistence.
 * **Personalized Custom Instructions**: Tell the AI your background, favorite writing style, or preferred format so it automatically follows your preferences in every conversation.
 * **Smart Long-Term Memory**: The AI remembers your enduring habits, ongoing projects, and background across conversations. You can easily review, click to modify, or clear your memories at any time in Settings.
-* **Configurable Dual-Engine TTS & Cloud ASR Dictation**: Listen to responses with natural neural speech (OpenAI TTS-1, Gemini, Qwen, Grok) or zero-cost offline browser synthesis; dictate prompts directly via high-fidelity Cloud ASR (Doubao, MiMo, Qwen, Whisper) with client-side VAD silence filtering.
+* **Configurable Dual-Engine TTS & Cloud ASR Dictation**: Listen to responses with natural neural speech (OpenAI TTS-1, Gemini, Qwen, Grok) or zero-cost offline browser synthesis; dictate prompts directly via high-fidelity Cloud ASR (`Qwen-Audio-3.1-ASR-Flash` default, Doubao, Qwen3, MiMo, Grok Voice STT, OpenAI GPT Transcribe, and `Meta Muse Voice Transcribe 1.0`) with client-side VAD silence filtering.
+* **Streamlined Composer, Stepped Think Slider & Model Picker Ergonomics**: Decluttered topbar with a 6-step `Think` effort slider popover (`Off` → `Minimal` → `Low` → `Medium · Default` → `High` → `Extra High`) embedded in the composer, right-aligned model capability pills, and one-tap model ID copying.
+* **Automatic 80% Non-Destructive Context Compaction**: Monitors turn token utilization and automatically summarizes older messages once approaching 80% of the active model's context window while keeping recent turns verbatim and preserving the full thread behind a collapsible compaction divider.
+* **Editorial Turn Layout & Collapsible Activity Timeline**: Avatar-free conversation layout with right-aligned user bubbles and full-width assistant prose, a collapsed-by-default `Worked for Xs` activity header expanding into a vertical hairline timeline with collapsible `Thought` steps and distinct monochrome per-tool icons, plus a compact bottom-right `Sources` pill and drawer.
 * **Images, Documents & Code**: Drag-and-drop support for images (`png`, `jpg`, `webp`, `gif`, etc.), rich documents (`PDF`, `DOCX`, `PPTX`, `XLSX` with zero-dependency client-side text and embedded/visual page image extraction), binary-file guarding, and 40+ code file formats.
 * **Real-Time Token Usage Metrics**: Transparent tracking of prompt, completion, and reasoning token consumption per conversational turn.
 * **One-Click Conversation Sharing**: Generate clean, shareable web links for any conversation turn with customizable expiration dates (1, 7, 30, 90 days, or permanent), preserving full markdown formatting, thinking processes, and images. Seamlessly integrates with native mobile share sheets to send rich preview cards directly to WeChat, Telegram, and X (Twitter). Recipients can view on any device or import the conversation into their own ZenChat with one click.
@@ -117,18 +120,20 @@ git clone https://github.com/xinasuka/zenmux-chat.git
 3. **原生生图创作工作台**：切换至具有生图能力的大模型（如 gpt-image-2、FLUX）时，输入控制台自适应展开比例尺寸（1:1、3:2、2:3）、精度画质与透明背景设置；图片以二进制 Blob 原生持久化在浏览器 IndexedDB 中，秒开加载且完全不留云端存储痕迹。
 4. **个性化设定 (Custom Instructions)**：告诉 AI 你的身份背景、常用偏好或期望的回答风格，AI 在每次对话中都会自动遵循。
 5. **智能长期记忆 (Long-Term Memory)**：AI 会在聊天中自动记住关于你的重要习惯和背景，跨会话持续生效。你可以在设置中随时查看、点击直接修改或清空所有记忆。
-6. **完整思考过程**：完整保留深度思考模型（如 DeepSeek-R1）在工具调用前后的完整思路与动作轨迹。
-7. **双向语音交互**：支持双引擎语音朗读（可自由配置 OpenAI、Gemini、通义千问、Grok 等云端拟真大模型或零消耗本地引擎，支持毫秒级进度拖拽与倍速切换）以及基于大模型云端 ASR（豆包、MiMo、Qwen、Whisper）与端侧 VAD 智能降噪静音切除的高精度语音输入。
-8. **多模态与富文档解析**：支持图片上传、40+ 种常用编程语言与文档附件，以及全浏览器端零依赖解析 `PDF`、`DOCX`、`PPTX`、`XLSX` 的结构化文本与内嵌/视觉页面图像（附带二进制文件防乱码保护）。
-9. **Token 用量与消耗透明追踪**：每轮对话均支持直观查看 Prompt 输入、Completion 输出及深度推理的精确 Token 消耗指标。
-10. **一键对话快照与原生分享**：支持将任意轮次的精彩问答一键发布为在线网页，支持自选有效期（1天、7天、30天、90天或永久有效），完整保留排版、思考过程与配图。一键唤起手机系统分享，发送至微信、Telegram、X (Twitter) 等社交平台时自动呈现精美预览大卡片；好友无需注册即可直接浏览，或一键导入到自己的 ZenChat 中继续追问。
-11. **PWA 与 Android APK 原生编译**：支持一键添加到 iOS 与 Android 桌面作为独立全屏应用使用；同时内置 Capacitor 工具链，支持一行命令编译生成独立的 Android APK 安装包。
-12. **多租户口令与 API 密钥管理后台**：内置基于腾讯云 EdgeOne 边缘键值存储（KV: `ZENMUX_CHAT`）的管理后台 (`admin.html`)，支持独立签发、禁用或删除网页 8 位访问口令与高熵 `zm_sk_*` 外部 API 密钥，零外部数据库依赖。
-13. **多线程并发流式对话与草稿保护**：基于按会话隔离的流式会话映射（`activeSessions`）、单轮配置快照冻结、侧边栏后台生成/未读完成指示灯与独立输入草稿缓存，可在生成回答期间自由切换或新建对话；并在切出或关闭标签页（`visibilitychange` / `pagehide`）时按需向 IndexedDB 写入 `partial` 断点快照，避免意外中断丢失已返回内容。
-14. **独立 TTL 工具结果缓存 (`tool_cache`)**：将可缓存插件调用（联网搜索、网页抓取、百科、学术、GitHub、天气、新闻、金融）的返回结果写入独立的 IndexedDB `tool_cache` 对象仓库（按工具配置差异化 TTL，上限 `200` 条自动清理过期与最旧条目），在不污染会话历史与跨模型兼容性的前提下复用结果并减少外部 API 调用。
-15. **OpenAI 兼容 API 网关 (`/v1/chat/completions`, `/v1/models`)**：`POST /v1/chat/completions` 基于 EdgeOne Makers Agents Runtime（支持单轮最长 30 分钟超时、会话粘性热实例与原生 SSE 流式透传，结合 `middleware.js` 边缘前置校验与 KV 旁路鉴权）；`GET /v1/models` 运行于 Edge Functions 边缘节点（零 Agents `GB-s` 消耗），为外部 BYOK 客户端及 OpenAI SDK 提供标准 `https://<你的域名>/v1` 接入能力。
-16. **隐私与安全**：对话数据保存在本地浏览器中，API 密钥加密存放在边缘端，绝不泄露给前端。
-17. **零服务器成本**：借助 EdgeOne Pages 免费额度，个人日常使用 0 服务器费用。
+6. **现代对话排版与可折叠活动时间线**：去除方形头像，采用右对齐用户气泡与全宽助手正文排版；默认折叠的 `已处理 X 秒` 状态栏展开后呈现垂直发丝线时间线，内含默认折叠的 `思考` 节点与各工具专属单色图标，参考来源收敛至回答右下角的紧凑徽章与展开抽屉。
+7. **双向语音交互**：支持双引擎语音朗读（可自由配置 OpenAI、Gemini、通义千问、Grok 等云端拟真大模型或零消耗本地引擎，支持毫秒级进度拖拽与倍速切换）以及基于大模型云端 ASR（`Qwen-Audio-3.1-ASR-Flash` 默认、豆包、Qwen3、MiMo、Grok Voice STT、OpenAI GPT Transcribe 与 `Meta Muse Voice Transcribe 1.0`）与端侧 VAD 智能降噪静音切除的高精度语音输入。
+8. **极简输入栏、6 档深度思考滑块与模型快捷复制**：精简顶栏，将思考强度（关闭 → 极低 → 低 → 中·默认 → 高 → 极高）以步进滑块与脑图标集成至输入栏，支持模型 ID 一键复制与能力标签右对齐。
+9. **自动 80% 无损上下文压缩**：会话接近当前模型上下文窗口 80% 时自动摘要早期对话并保留最近轮次原文，完整聊天记录无损展示并附可折叠压缩分割线。
+10. **多模态与富文档解析**：支持图片上传、40+ 种常用编程语言与文档附件，以及全浏览器端零依赖解析 `PDF`、`DOCX`、`PPTX`、`XLSX` 的结构化文本与内嵌/视觉页面图像（附带二进制文件防乱码保护）。
+11. **Token 用量与消耗透明追踪**：每轮对话均支持直观查看 Prompt 输入、Completion 输出及深度推理的精确 Token 消耗指标。
+12. **一键对话快照与原生分享**：支持将任意轮次的精彩问答一键发布为在线网页，支持自选有效期（1天、7天、30天、90天或永久有效），完整保留排版、思考过程与配图。一键唤起手机系统分享，发送至微信、Telegram、X (Twitter) 等社交平台时自动呈现精美预览大卡片；好友无需注册即可直接浏览，或一键导入到自己的 ZenChat 中继续追问。
+13. **PWA 与 Android APK 原生编译**：支持一键添加到 iOS 与 Android 桌面作为独立全屏应用使用；同时内置 Capacitor 工具链，支持一行命令编译生成独立的 Android APK 安装包。
+14. **多租户口令与 API 密钥管理后台**：内置基于腾讯云 EdgeOne 边缘键值存储（KV: `ZENMUX_CHAT`）的管理后台 (`admin.html`)，支持独立签发、禁用或删除网页 8 位访问口令与高熵 `zm_sk_*` 外部 API 密钥，零外部数据库依赖。
+15. **多线程并发流式对话与草稿保护**：基于按会话隔离的流式会话映射（`activeSessions`）、单轮配置快照冻结、侧边栏后台生成/未读完成指示灯与独立输入草稿缓存，可在生成回答期间自由切换或新建对话；并在切出或关闭标签页（`visibilitychange` / `pagehide`）时按需向 IndexedDB 写入 `partial` 断点快照，避免意外中断丢失已返回内容。
+16. **独立 TTL 工具结果缓存 (`tool_cache`)**：将可缓存插件调用（联网搜索、网页抓取、百科、学术、GitHub、天气、新闻、金融）的返回结果写入独立的 IndexedDB `tool_cache` 对象仓库（按工具配置差异化 TTL，上限 `200` 条自动清理过期与最旧条目），在不污染会话历史与跨模型兼容性的前提下复用结果并减少外部 API 调用。
+17. **OpenAI 兼容 API 网关 (`/v1/chat/completions`, `/v1/models`)**：`POST /v1/chat/completions` 基于 EdgeOne Makers Agents Runtime（支持单轮最长 30 分钟超时、会话粘性热实例与原生 SSE 流式透传，结合 `middleware.js` 边缘前置校验与 KV 旁路鉴权）；`GET /v1/models` 运行于 Edge Functions 边缘节点（零 Agents `GB-s` 消耗），为外部 BYOK 客户端及 OpenAI SDK 提供标准 `https://<你的域名>/v1` 接入能力。
+18. **隐私与安全**：对话数据保存在本地浏览器中，API 密钥加密存放在边缘端，绝不泄露给前端。
+19. **零服务器成本**：借助 EdgeOne Pages 免费额度，个人日常使用 0 服务器费用。
 
 ### 极速部署指南
 

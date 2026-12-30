@@ -44,6 +44,7 @@ graph TB
             CompactGate["Context Compaction (/api/compact)"]
             TitleGate["Session Title Synthesis (/api/title)"]
             ShareGateway["Share & Snapshot Gateway (/api/share)"]
+            ModelsCatalog["OpenAI Model Catalog (/v1/models)"]
         end
         
         subgraph CloudFnStratum ["Node.js Cloud Functions"]
@@ -73,7 +74,7 @@ graph TB
         subgraph ModelFoundry ["Upstream Foundation Model Providers"]
             LLMs["LLMs & Reasoning: Google Gemini, Anthropic Claude, xAI Grok, DeepSeek"]
             Vision["Generative Vision: Recraft V3, Flux Pro / Schnell"]
-            ASRModels["Acoustic Transcription: Whisper Large V3"]
+            ASRModels["Acoustic Transcription: Qwen-Audio-3.1-ASR-Flash, Doubao, MiMo, Grok, GPT Transcribe, Muse"]
             TTSModels["Speech Synthesis: Gemini 3.1 TTS, Grok Voice, Qwen Audio"]
         end
         
@@ -86,6 +87,7 @@ graph TB
     ClientCore -->|Static Pre-Cached Assets| EdgeCDN
     ClientCore -->|Encrypted API Ingestion| V8EdgeWorkers
     ExternalClients["BYOK OpenAI Clients (CLI / SDKs)"] -->|POST /v1/chat/completions (Bearer zm_sk_*)| EdgeMiddleware
+    ExternalClients -->|GET /v1/models (Bearer zm_sk_*)| ModelsCatalog
     V8EdgeWorkers -->|HTTPS Proxy & Bearer Auth| ZenMuxAPI
     OpenAIGateway -->|Transparent Streaming Proxy| ZenMuxAPI
     ClientCore -->|Phase 1 (Prepare) & Phase 3 (Finalize)| ShareGateway
@@ -108,6 +110,7 @@ The deployment and compute topology is partitioned into two complementary server
   - Streaming Server-Sent Events (SSE) pipe forwarding with header sanitization (`.trim()`).
   - Dynamic Session Title Synthesis (`/api/title`): Asynchronous session summarization leveraging free-tier model routing to produce intelligent conversation titles without consuming user quota.
   - Master Exception Boundary: Every handler encapsulates logic within `try / catch (fatalErr)` blocks returning structured `{ error, detail }` JSON, completely insulating workers from runtime crashes (`HTTP 545`).
+  - Tiered Upstream Fetch Timeouts: `EDGE_TIMEOUTS.long` (`300s` read/write, `30s` connect) and `EDGE_TIMEOUTS.short` (`30s` read/write, `15s` connect) are enforced uniformly via `upstreamFetch()` in `edge-functions/api/_auth.js` across all 24 edge-function files with zero bare `fetch()` calls.
 
 ### 3.2 Cloud Functions (`cloud-functions/`) & Agents Runtime (`agents/`)
 - **Cloud Functions (`cloud-functions/`)**: Node.js 22 serverless container runtime (`6 MB` request/response body ceiling, up to `120s` duration in [`edgeone.json`](file:///Users/mac/Github/zenmux-chat/edgeone.json)), dedicated to long-running diffusion image synthesis (`/api/images-worker`) shielded behind the `/api/images` Edge Gatekeeper.
@@ -132,12 +135,15 @@ The deployment and compute topology is partitioned into two complementary server
   - Injects `<conversation_compaction_summary>` inside the system prompt for cross-provider compatibility and stable prefix KV caching, fails open on compaction errors, reconciles watermarks on message truncation/regeneration, and renders a collapsible `.compaction-divider` banner in `#thread` with `.is-compacted` dimming on messages above the watermark.
 - **Modern Editorial Turn Layout & Activity Timeline (`src/js/chat.js`, `src/js/ui.js`, `src/js/plugins.js`, `src/styles.css`)**:
   - Drops square user/AI avatars in favor of right-aligned rounded user pill bubbles and full-width editorial assistant prose (`+40px` reclaimed width on mobile).
-  - Persists structured `msg.trace` steps and `msg.thinkingMs` alongside legacy `msg.reasoning` (100% backward-compatible), rendering a collapsed-by-default 1-line live status header that expands into a borderless vertical hairline timeline rail with monochrome tool icons, inline argument chips, and cached/result badges.
+  - Persists structured `msg.trace` steps and `msg.thinkingMs` alongside legacy `msg.reasoning` (100% backward-compatible). The outer collapsed-by-default header renders `Worked for Xs` (`已处理 X 秒`, freezing elapsed duration at `session.firstContentAt`, with legacy no-duration fallback `Worked` / `已处理`).
+  - Expanding reveals a borderless vertical hairline timeline rail (`22px × 22px` centered gutters, `10.5px` connector axis) featuring distinct monochrome per-tool icons, inline argument chips, cached/result badges, and collapsible nested `<details class="trace-thought-details">` `Thought` (`思考`) steps (collapsed by default, tracked in `session.expandedThoughts`).
+  - Streaming updates apply persistent in-place DOM patching (`updateActivityTraceElement` + `session.mountedTraceEl` / `session.mountedTextEl`) to eliminate rAF flicker and dropped clicks.
   - Moves `Sources` out from above the answer into a compact bottom-right `.msg-sources-pill` cluster (overlapping deterministic domain monograms) beside the action toolbar, toggling `.msg-sources-drawer` on demand.
 
 ### 3.3 Static Edge Distribution (`/dist`)
 - Production artifacts generated by `scripts/build.js` are deployed to Anycast edge storage.
-- Global cache headers guarantee immutable asset caching for hashed files and Stale-While-Revalidate delivery for core entry documents (`index.html`, `version.json`).
+- `stampHtmlAssets()` in `scripts/build.js` appends `?v=<version>` query stamps onto `styles.css`, `js/app.js`, `admin.css`, and `js/admin.js` inside `dist/index.html` and `dist/admin.html` so reloads never pair mismatched CSS/JS bundles across CDN cache boundaries.
+- Global cache headers guarantee immutable asset caching for versioned files and Network-First / no-cache delivery for core HTML entry documents (`index.html`, `admin.html`) and `version.json`.
 
 ### 3.4 Session Save & Share Gateway (`/api/share`) & Static Hosting Plane
 - **Managed Credential Isolation**: Edge functions encapsulate static hosting credentials, preventing client-side API key exposure while orchestrating direct-to-storage snapshot distribution.
@@ -204,10 +210,11 @@ ZenMux acts as the universal intelligence plane, normalizing diverse upstream AP
 ### 4.1 Reasoning, Chain-of-Thought (CoT) & Session Synthesis
 - **Protocol**: OpenAI-compatible chat completion stream (`/v1/chat/completions`, `stream: true`).
 - **Reasoning Dispatch Specification**:
-  - `Reasoning Default`: Parameter omitted; ZenMux automatically applies default intensity (`medium`).
-  - `Reasoning Effort Levels` (`minimal`, `low`, `medium`, `high`): Dispatched via `reasoning_effort: "<level>"`.
-  - `Reasoning Off`: Dispatched via ZenMux canonical control schema `reasoning: { enabled: false }` (decoupling from non-standard effort enums).
-  - `Edge Self-Healing Resiliency`: Edge proxies intercept upstream HTTP 400/422 rejections (e.g. models where reasoning cannot be disabled or unsupported parameter fields), prune conflicting fields, and retry in-flight.
+  - Composer-hosted 6-step `Think` (`思考`) slider popover: `off` → `minimal` → `low` → `""` (`Medium · Default`; legacy `'medium'` normalized to `""`) → `high` → `xhigh` (`Extra High`).
+  - `Medium · Default` (`""`): Parameter omitted; ZenMux applies model default intensity.
+  - `Reasoning Effort Levels` (`minimal`, `low`, `high`, `xhigh`): Dispatched via `reasoning_effort: "<level>"`.
+  - `Reasoning Off` (`off`): Dispatched via ZenMux canonical control schema `reasoning: { enabled: false }` (decoupling from non-standard effort enums).
+  - `Edge Self-Healing Resiliency`: `edge-functions/api/chat.js` intercepts upstream HTTP 400/422 rejections, gracefully downgrading `xhigh` → `high` before pruning conflicting reasoning fields and retrying in-flight.
 - **Dynamic Session Title Synthesis**:
   - Edge gateway (`/api/title`) leverages first-turn context, filtering images/files and instructing a fast, free LLM under tight constraints (4-10 English words / 4-12 Chinese characters) with heuristic fallback.
 - **Telemetry Parsing**: The client stream accumulator dynamically detects reasoning attributes (`reasoning`, `reasoning_content`) and renders collapsible deliberation sections with real-time token tracking.
@@ -217,7 +224,8 @@ ZenMux acts as the universal intelligence plane, normalizing diverse upstream AP
 - **Dual Voice Capture Paradigms**:
   - **Mode A: Tactile Push-to-Talk (Default)**: Pointer-event driven recording state machine with hold-to-speak threshold filtering, dynamic gesture cancellation, and multisensory feedback (haptic vibration engine and an elevated floating HUD island to prevent thumb occlusion).
   - **Mode B: Hands-Free Neural VAD**: Integrates Silero VAD v5 ONNX WebAssembly (`silero_vad.onnx`, 2.2MB) with WebAssembly SIMD acceleration, computing real-time speech probabilities across 512-sample Float32 frames with autonomous energy fallback.
-- **Upstream Gateway**: Encodes 16kHz mono WAV audio with 85Hz highpass filtering and DC detrending, forwarding payloads via `edge-functions/api/audio.js` to ZenMux Whisper transcription (`/v1/audio/transcriptions`).
+- **Upstream Gateway & Model Catalog**: Encodes 16kHz mono WAV audio with 85Hz highpass filtering and DC detrending, forwarding Base64 payloads via `edge-functions/api/audio.js` (`readJsonBodyStream`, `12 MB` ceiling, `10 MB` Base64 audio cap) to ZenMux `/v1/audio/transcriptions`. Supported models: `qwen/qwen-audio-3.1-asr-flash` (`DEFAULT_ASR_MODEL`), `bytedance/doubao-seed-asr-2.0`, `qwen/qwen3-asr-flash`, `xiaomi/mimo-v2.5-asr`, `x-ai/grok-voice-stt-1.0`, `openai/gpt-transcribe`, and `meta/muse-voice-transcribe-1.0`.
+- **Silent-Clip Graceful Downgrade**: Intercepts upstream `HTTP 400` (`ASR_RESPONSE_HAVE_NO_WORDS` / no-speech) and `HTTP 500` unexpected-error responses caused by silent or overly short clips, returning `HTTP 200 { text: '', notice }` cleanly to the UI.
 
 ### 4.3 Neural Speech Synthesis (TTS) Pipeline
 - **Streaming Audio Protocol**: Transmits text payloads with `stream: true` to `/v1/audio/speech`, receiving SSE chunks:
@@ -269,9 +277,12 @@ ZenMux acts as the universal intelligence plane, normalizing diverse upstream AP
 - **Lifecycle Invalidation (`sw.js`)**: Controlled by the centralized cache identifier:
   $$\text{CACHE\_NAME} = \text{"zenchat-shell-vX.Y.Z"}$$
 - **Cache Strategy**:
-  - **Static Shell Assets**: Pre-cached during worker installation (`/`, `/index.html`, `/styles.css`, `/js/app.js`).
-  - **API & Audio Requests**: Bypasses service worker cache completely, routed directly over the network to edge functions.
-  - **Garbage Collection**: Activation lifecycle automatically purges all legacy cache buckets differing from the active `CACHE_NAME`, claiming client tabs immediately.
+  - **Versioned Shell Pre-cache**: Installation fetches `/`, `/index.html`, `/styles.css?v=${APP_VER}`, `/js/app.js?v=${APP_VER}`, icons, and `manifest.webmanifest` with `{ cache: 'reload' }` to prevent CDN/browser cache skew across releases.
+  - **API & Telemetry Bypass**: Requests to `/api/`, `/v1/`, and `/version.json` bypass the service worker completely, routing straight to the network.
+  - **HTML Navigation (Network-First)**: `/`, `/index.html`, `/admin.html`, and navigate requests fetch with `{ cache: 'no-cache' }` (falling back to cache offline) so reloads always resolve matched `?v=` CSS/JS pairs.
+  - **Heavy ONNX/WASM Isolation**: `/assets/onnx/` uses a dedicated persistent Cache-First bucket (`zenchat-onnx-vad-v1`) retained across app version updates.
+  - **Versioned Static Assets (SWR)**: Remaining static assets serve Stale-While-Revalidate from `CACHE_NAME`.
+  - **Garbage Collection**: Activation automatically purges all legacy cache buckets except the active `CACHE_NAME` and `zenchat-onnx-vad-v1`, claiming client tabs immediately.
 
 ### 5.3 Capacitor Native Android Integration
 - **Project Structure**: Native Android shell located under `android/`.
@@ -285,7 +296,7 @@ ZenMux acts as the universal intelligence plane, normalizing diverse upstream AP
 - **Micro-Engine Architecture**: Zero-dependency, sub-10KB reactive localization engine supporting real-time runtime toggling between Simplified Chinese (`zh-CN`) and English (`en-US`).
 - **Declarative DOM Hydration & English Baseline**: Directives (`data-i18n*`) update in-place without page reload. Static HTML maintains an English compile-time baseline with pre-login Gate localization to eliminate untranslated flash (FOUC).
 - **Strict Tool Contract Invariance**: Programmatic LLM tool calling schemas (`PluginRegistry.getAll()`) remain strictly 100% English to preserve model reasoning reliability, while UI indicators and citations adapt dynamically via `languagechange` events.
-- **Symmetric Key Parity Gate**: Enforces 100% parity across all 293 keys validated by `scratch/test_i18n.js`.
+- **Symmetric Key Parity Gate**: Enforces 100% parity across all 394 keys (plus 11 pure-English tool contracts) validated by `scratch/test_i18n.js`.
 
 ### 5.5 Native OS Share Sheet & Dynamic Action Hierarchy (`js/share.js`)
 - **Platform-Adaptive Invocation**:
@@ -326,7 +337,7 @@ gitGraph
 
 ### 6.3 Pre-Commit Verification Gate
 Before staging and committing revisions, all code must pass deterministic quality gates:
-1. **Syntax Integrity**: `node --check` across all modified JavaScript and Edge Function modules.
+1. **Syntax Integrity**: `node --check` across all JavaScript files under `middleware.js`, `agents/`, `cloud-functions/`, `edge-functions/`, `scripts/`, and `src/`.
 2. **Production Bundle Compilation**: `npm run build` must complete with zero errors.
 3. **Scratch Simulation**: Verification of upstream API schemas using isolated scripts under `scratch/`.
 4. **Style Compliance**: Zero emojis across all source code, documentation, and Git commit messages.

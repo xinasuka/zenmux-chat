@@ -24,8 +24,8 @@ Every feature, refactor, bugfix, or documentation update must be accompanied by 
 ### 2.1 Single Source of Truth (SSOT) Versioning
 Version management is centralized in `package.json` as the canonical Single Source of Truth (SSOT):
 - Execute the version bump utility: `npm run bump patch`, `npm run bump minor`, or `node scripts/bump.js <target_version>`.
-- The script automatically synchronizes `package.json` and `src/js/state.js` (`APP_VERSION`).
-- `src/index.html` dynamically hydrates all `.app-version-badge` elements at runtime via `initApp()` in `src/js/app.js`. **Do not manually edit `src/index.html` for version increments.**
+- The script automatically synchronizes `package.json`, `src/js/state.js` (`APP_VERSION`), `src/sw.js` (`CACHE_NAME`), and `src/version.json`.
+- `scripts/build.js` stamps `?v=<version>` onto CSS/JS links in `dist/index.html` and `dist/admin.html` at build time, while `src/index.html` dynamically hydrates all `.app-version-badge` elements at runtime via `initApp()` in `src/js/app.js`. **Do not manually edit `src/index.html` for version increments.**
 
 ### 2.2 Version Badge UI Styling Rule
 - The version badge in the sidebar header must remain minimalist and clean: compact font size, subtle text color, and **no background pill color**.
@@ -54,9 +54,9 @@ Every commit message must follow Conventional Commits and explicitly contain the
 - Before modifying production files in `edge-functions/` or `src/js/`, write and run a standalone simulation script in `scratch/` to verify upstream API response schemas, status codes, and edge-case behaviors against real payloads.
 
 ### 3.3 Syntax Verification Gate
-- Run `node --check` across all modified JavaScript and Edge Function files before staging:
+- Run `node --check` across all JavaScript files under `middleware.js`, `agents/`, `cloud-functions/`, `edge-functions/`, `scripts/`, and `src/` before staging:
   ```bash
-  node --check src/js/app.js && node --check src/js/chat.js && node --check src/js/plugins.js && node --check src/js/state.js && node --check edge-functions/api/plugins/*.js
+  find middleware.js agents cloud-functions edge-functions scripts src -name '*.js' -type f -print0 | xargs -0 -n1 sh -c 'node --check "$1" || exit 1' _
   ```
 
 ---
