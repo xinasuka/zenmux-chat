@@ -1038,9 +1038,9 @@ export function handleIncomingFiles(fileList) {
   });
 }
 
-export function renderConvList() {
+export function renderConvList(opts = {}) {
   if (!el.convList) return;
-  if (el.convList.querySelector('.conv-edit-input')) return;
+  if (!opts.force && el.convList.querySelector('.conv-edit-input')) return;
   el.convList.innerHTML = '';
   state.conversations.forEach((c) => {
     const row = document.createElement('div');
@@ -1090,33 +1090,65 @@ export function renderConvList() {
       input.className = 'conv-edit-input';
       input.value = c.title || '';
 
+      const editActions = document.createElement('span');
+      editActions.className = 'conv-edit-actions';
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'conv-edit-btn save';
+      saveBtn.title = t('common.save');
+      saveBtn.setAttribute('aria-label', t('common.save'));
+      saveBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'conv-edit-btn cancel';
+      cancelBtn.title = t('common.cancel');
+      cancelBtn.setAttribute('aria-label', t('common.cancel'));
+      cancelBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+
       function commitEdit() {
         if (!isEditing) return;
         isEditing = false;
+        input.removeEventListener('blur', commitEdit);
         const val = input.value.trim();
+        row.innerHTML = '';
         if (val && val !== c.title) {
           c.title = val;
           c.customTitle = true;
           ZenMuxDB.putConversation(c);
         }
-        renderConvList();
+        renderConvList({ force: true });
       }
 
       function cancelEdit() {
         if (!isEditing) return;
         isEditing = false;
-        renderConvList();
+        input.removeEventListener('blur', commitEdit);
+        row.innerHTML = '';
+        renderConvList({ force: true });
       }
 
       input.addEventListener('keydown', (e) => {
+        if (e.isComposing) return;
         if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
         else if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); }
       });
       input.addEventListener('blur', commitEdit);
       input.addEventListener('click', (e) => e.stopPropagation());
 
+      saveBtn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
+      saveBtn.addEventListener('click', (e) => { e.stopPropagation(); commitEdit(); });
+
+      cancelBtn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
+      cancelBtn.addEventListener('click', (e) => { e.stopPropagation(); cancelEdit(); });
+
+      editActions.appendChild(saveBtn);
+      editActions.appendChild(cancelBtn);
+
       row.innerHTML = '';
       row.appendChild(input);
+      row.appendChild(editActions);
       setTimeout(() => { input.focus(); input.select(); }, 20);
     }
 

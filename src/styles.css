@@ -171,6 +171,19 @@
     flex:1;background:var(--bg-elev);border:1px solid var(--accent);border-radius:6px;
     color:var(--fg);font:inherit;font-size:13px;padding:3px 6px;outline:none;min-width:0;
   }
+  .conv-edit-actions{
+    display:flex;align-items:center;gap:2px;flex:0 0 auto;margin-left:2px;
+  }
+  .conv-edit-btn{
+    background:transparent;border:0;color:var(--fg-dim);width:22px;height:22px;
+    border-radius:5px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+    padding:0;transition:color .15s,background .15s,transform .1s;
+  }
+  .conv-edit-btn svg{display:block;pointer-events:none}
+  .conv-edit-btn:hover{background:rgba(150,150,160,.14);color:var(--fg)}
+  .conv-edit-btn.save:hover{color:var(--accent);background:var(--accent-glow)}
+  .conv-edit-btn.cancel:hover{color:var(--danger);background:rgba(226,75,74,.15)}
+  .conv-edit-btn:active{transform:scale(.92)}
   #sidebar footer{padding:12px 14px;border-top:1px solid var(--line-soft);font-size:12px;color:var(--fg-faint);text-align:center}
 
   /* ---------- main ---------- */
@@ -831,7 +844,13 @@
     .composer-toolbar .composer-icon-btn{
       width:30px;height:30px;
     }
-    .composer-toolbar .param-picker-panel{
+    .composer-toolbar #chat-params-group{
+      margin-left:auto;
+    }
+    #composer .param-picker-btn{
+      height:30px;min-height:30px;padding:0 8px;
+    }
+    #composer .param-picker-panel{
       max-width:calc(100vw - 24px);
       box-shadow:0 8px 32px rgba(0,0,0,0.55), 0 0 1px rgba(255,255,255,0.12);
     }
@@ -1435,25 +1454,59 @@
   .hide-reasoning{
     display:none!important;
   }
-  .composer-toolbar .param-picker-btn{
-    height:30px;min-height:30px;padding:0 9px;border-radius:9px;font-size:12px;
-    background:transparent;border:1px solid var(--line-soft);color:var(--fg-dim);
+  .param-picker-icon{
+    display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;line-height:0;
   }
-  .composer-toolbar .param-picker-btn:hover{
+  .param-picker-icon svg{
+    display:block;
+  }
+  #composer .param-picker-btn{
+    height:34px;min-height:34px;padding:0 9px;border-radius:9px;font-size:12px;
+    background:transparent;border:1px solid var(--line-soft);color:var(--fg-dim);
+    gap:5px;
+  }
+  #composer .param-picker-btn:hover{
     color:var(--fg);background:rgba(255,255,255,.06);border-color:var(--line);
   }
-  .composer-toolbar .param-picker-wrap.open .param-picker-btn{
+  #composer #param-picker-effort .param-picker-btn.is-active{
     color:var(--accent);background:var(--accent-glow);border-color:rgba(127,119,221,.35);
   }
-  .composer-toolbar .param-picker-panel{
+  #composer #param-picker-effort .param-picker-btn.is-off{
+    opacity:.68;
+  }
+  #composer .param-picker-wrap.open .param-picker-btn{
+    color:var(--accent);background:var(--accent-glow);border-color:rgba(127,119,221,.35);
+  }
+  #composer .param-picker-panel{
     top:auto;bottom:calc(100% + 6px);transform:translateY(4px) scale(0.98);
     transform-origin:bottom left;
   }
-  .composer-toolbar .param-picker-wrap.align-right .param-picker-panel{
-    transform-origin:bottom right;
+  #composer #param-picker-effort .param-picker-panel,
+  #composer .param-picker-wrap.align-right .param-picker-panel{
+    left:auto;right:0;transform-origin:bottom right;
   }
-  .composer-toolbar .param-picker-wrap.open .param-picker-panel{
+  #composer .param-picker-wrap.open .param-picker-panel{
     transform:translateY(0) scale(1);
+  }
+  #composer.in-voice-mode #chat-params-group{
+    display:none!important;
+  }
+  @media (min-width: 769px){
+    #composer{
+      gap:6px;
+    }
+    #composer .composer-toolbar,
+    #composer .composer-main-row{
+      display:contents;
+    }
+    #attach-btn{order:1}
+    #plugins-btn{order:2}
+    #image-params-group{order:3}
+    #voice-btn{order:4}
+    #input, #composer-voice-overlay{order:5;min-width:0}
+    #chat-params-group{order:6;margin-bottom:1px}
+    #stop{order:7}
+    #send{order:8}
   }
 
   /* Generated Image Card Styles */

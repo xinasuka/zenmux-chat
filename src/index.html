@@ -198,16 +198,6 @@
             <span class="btn-text" data-i18n="composer.pluginsText">Plugins</span>
             <span id="plugins-badge" class="plugin-count-badge">2</span>
           </button>
-          <div id="chat-params-group" class="chat-params-group">
-            <select id="effort" class="mini-sel" title="Reasoning Effort: Only applies to reasoning models" data-i18n-title="params.effortTitle" data-page-node-id="Keko3APNkL6UvQYoOD6iGH">
-              <option value="" data-i18n="params.effortDefault" data-page-node-id="qF9tqF0DJTIS6GdDDYouwN">Reasoning Default</option>
-              <option value="minimal" data-i18n="params.effortMinimal" data-page-node-id="Ljwk1WxkRVNeWwKlK83Sn9">Reasoning Minimal</option>
-              <option value="low" data-i18n="params.effortLow" data-page-node-id="ctmvOc5ls1MSYrDkD4Deor">Reasoning Low</option>
-              <option value="medium" data-i18n="params.effortMedium" data-page-node-id="qOwJelW5GOKsGMSGUBUW6G">Reasoning Medium</option>
-              <option value="high" data-i18n="params.effortHigh" data-page-node-id="Z908yTzxkFHEHwByZulPkF">Reasoning High</option>
-              <option value="off" data-i18n="params.effortOff" data-page-node-id="cllAylE3b7XDBoJmiifFdJ">Reasoning Off</option>
-            </select>
-          </div>
           <div id="image-params-group" class="image-params-group hide">
             <select id="image-size" class="mini-sel" title="Image Size and Aspect Ratio" data-i18n-title="params.imageSizeTitle">
               <option value="auto" data-i18n="params.imageSizeAuto">Size Auto</option>
@@ -237,6 +227,16 @@
               <line x1="8" y1="23" x2="16" y2="23"></line>
             </svg>
           </button>
+          <div id="chat-params-group" class="chat-params-group">
+            <select id="effort" class="mini-sel" title="Think Effort: Only applies to reasoning models" data-i18n-title="params.effortTitle" data-page-node-id="Keko3APNkL6UvQYoOD6iGH">
+              <option value="" data-i18n="params.effortDefault" data-page-node-id="qF9tqF0DJTIS6GdDDYouwN">Think</option>
+              <option value="minimal" data-i18n="params.effortMinimal" data-page-node-id="Ljwk1WxkRVNeWwKlK83Sn9">Think Minimal</option>
+              <option value="low" data-i18n="params.effortLow" data-page-node-id="ctmvOc5ls1MSYrDkD4Deor">Think Low</option>
+              <option value="medium" data-i18n="params.effortMedium" data-page-node-id="qOwJelW5GOKsGMSGUBUW6G">Think Medium</option>
+              <option value="high" data-i18n="params.effortHigh" data-page-node-id="Z908yTzxkFHEHwByZulPkF">Think High</option>
+              <option value="off" data-i18n="params.effortOff" data-page-node-id="cllAylE3b7XDBoJmiifFdJ">Think Off</option>
+            </select>
+          </div>
         </div>
         <div id="composer-main-row" class="composer-main-row">
           <textarea id="input" rows="1" placeholder="Type a message or drop files/images. Enter to send" data-i18n-placeholder="composer.inputPlaceholder"></textarea>

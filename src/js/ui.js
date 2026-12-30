@@ -852,7 +852,7 @@ export function initParamPickers() {
     sel.classList.add('param-select-hidden');
 
     const wrap = document.createElement('div');
-    wrap.className = 'param-picker-wrap';
+    wrap.className = 'param-picker-wrap' + (sel.id === 'effort' ? ' align-right' : '');
     wrap.id = `param-picker-${sel.id}`;
 
     const btn = document.createElement('button');
@@ -861,6 +861,21 @@ export function initParamPickers() {
     btn.setAttribute('aria-haspopup', 'listbox');
     btn.setAttribute('aria-expanded', 'false');
     btn.title = sel.title || '';
+
+    if (sel.id === 'effort') {
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'param-picker-icon';
+      iconWrap.setAttribute('aria-hidden', 'true');
+      iconWrap.innerHTML =
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"></path>' +
+        '<path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"></path>' +
+        '<path d="M12 5v13"></path>' +
+        '<path d="M9.5 9.5a2 2 0 0 0 2.5 1.9"></path>' +
+        '<path d="M14.5 9.5a2 2 0 0 1-2.5 1.9"></path>' +
+        '</svg>';
+      btn.appendChild(iconWrap);
+    }
 
     const label = document.createElement('span');
     label.className = 'param-picker-label';
@@ -898,6 +913,12 @@ export function initParamPickers() {
       btn.title = sel.title || '';
       const activeOpt = Array.from(sel.options).find((o) => o.value === sel.value) || sel.options[0];
       label.textContent = activeOpt ? activeOpt.textContent : '';
+
+      if (sel.id === 'effort') {
+        const isOff = sel.value === 'off';
+        btn.classList.toggle('is-off', isOff);
+        btn.classList.toggle('is-active', !isOff && !sel.disabled);
+      }
 
       panel.querySelectorAll('.param-picker-item').forEach((item) => {
         const isMatch = item.getAttribute('data-value') === sel.value;
@@ -972,9 +993,9 @@ export function initParamPickers() {
         wrap.classList.add('open');
         btn.setAttribute('aria-expanded', 'true');
 
-        // Dynamic edge collision detection: align right if panel overflows or element is in right hemisphere on compact screens
+        // Dynamic edge collision detection: keep effort anchored right, otherwise align right if panel would overflow
         const rect = wrap.getBoundingClientRect();
-        if (rect.left + 140 > window.innerWidth || (window.innerWidth <= 768 && rect.left + rect.width / 2 > window.innerWidth / 2)) {
+        if (sel.id === 'effort' || rect.left + 140 > window.innerWidth || (window.innerWidth <= 768 && rect.left + rect.width / 2 > window.innerWidth / 2)) {
           wrap.classList.add('align-right');
         } else {
           wrap.classList.remove('align-right');
