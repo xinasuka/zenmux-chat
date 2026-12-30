@@ -2,6 +2,14 @@ import { el, state, isConvBusy, uid, esc, hasReasoning } from './state.js';
 import { ZenMuxDB } from './db.js';
 import { PluginRegistry } from './plugins.js';
 import { MemoryStore } from './memory.js';
+import {
+  evaluateCompactionNeed,
+  planCompactionSplit,
+  sliceConversationForPayload,
+  formatCompactionContextBlock,
+  requestContextCompaction,
+  estimateTextTokens,
+} from './compaction.js';
 import { renderMd, renderParts } from './markdown.js';
 import { appendBubble, createSourcesElement, createActionsToolbar, createImageCard, TitleExtractor, toast, updateSidebarFooter } from './ui.js';
 import { t } from './i18n.js';
@@ -289,13 +297,19 @@ export function flushActiveSessionsToDB() {
     if (session.deleted || session.kind !== 'chat') continue;
     if (!session.acc && !session.reasonAcc) continue;
 
+    const usage = session.capturedUsage
+      ? (session.basePromptTokens > 0
+          ? { ...session.capturedUsage, base_prompt_tokens: session.basePromptTokens }
+          : session.capturedUsage)
+      : undefined;
+
     const draftMsg = {
       id: session.draftMsgId,
       role: 'assistant',
       content: session.acc,
       reasoning: session.reasonAcc || undefined,
       sources: (session.activeSources && session.activeSources.length) ? session.activeSources.slice() : undefined,
-      usage: session.capturedUsage || undefined,
+      usage,
       model: session.config.model || undefined,
       partial: true,
       createdAt: session.startedAt,
@@ -341,6 +355,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
     isSearching: false,
     searchStatusText: '',
     capturedUsage: null,
+    basePromptTokens: null,
     imageElapsed: 0,
     mountedBodyEl: null,
     mountedSkeletonEl: null,
@@ -362,43 +377,30 @@ export async function executeAssistantStream(userMsg, options = {}) {
     }
   };
 
-  const hist = c.messages.filter((m) => m.content || (m.images && m.images.length));
-
-  const history = hist.map((m) => {
-    if (m.role === 'user' && m.images && m.images.length) {
-      const parts = [];
-      if (m.content && m.content.trim()) {
-        parts.push({ type: 'text', text: m.content });
-      } else {
-        parts.push({ type: 'text', text: config.lang === 'en' ? 'Please analyze the uploaded content.' : '请分析上述内容' });
-      }
-      m.images.forEach((img) => {
-        parts.push({
-          type: 'image_url',
-          image_url: { url: img.dataUrl, detail: 'auto' }
-        });
-      });
-      return { role: 'user', content: parts };
-    }
-    return { role: m.role, content: m.content || '' };
-  });
-
   const canReason = hasReasoning(config.meta || { id: config.model });
 
-  function buildPayload(msgs, allowTools) {
-    const systemParts = [];
+  function compileBaseSystemParts() {
+    const parts = [];
     const temporalAnchor = compileTemporalAnchor();
-    if (temporalAnchor) {
-      systemParts.push(temporalAnchor);
-    }
+    if (temporalAnchor) parts.push(temporalAnchor);
     if (config.instructions && config.instructions.trim() && config.instructionsEnabled) {
-      systemParts.push(config.instructions.trim());
+      parts.push(config.instructions.trim());
     }
     if (config.memoryEnabled !== false) {
       const memoryBlock = MemoryStore.compileSystemPrompt();
-      if (memoryBlock) {
-        systemParts.push(memoryBlock);
-      }
+      if (memoryBlock) parts.push(memoryBlock);
+    }
+    return parts;
+  }
+
+  let activeSummaryText = '';
+  let activeCompactedCount = 0;
+
+  function buildPayload(msgs, allowTools) {
+    const systemParts = compileBaseSystemParts();
+    if (activeSummaryText) {
+      const compactionBlock = formatCompactionContextBlock(activeSummaryText, activeCompactedCount);
+      if (compactionBlock) systemParts.push(compactionBlock);
     }
 
     let finalMsgs = msgs;
@@ -457,9 +459,81 @@ export async function executeAssistantStream(userMsg, options = {}) {
       });
   }
 
-  let currentHistory = history;
+  let currentHistory = [];
 
   try {
+    const preSystemTokens = estimateTextTokens(compileBaseSystemParts().join('\n\n'));
+    const evalResult = evaluateCompactionNeed(c, config.meta, preSystemTokens);
+    if (evalResult.shouldCompact) {
+      const plan = planCompactionSplit(c, evalResult.contextLength);
+      if (plan) {
+        session.isSearching = true;
+        session.searchStatusText = t('chat.compactingStatus', { pct: Math.min(99, Math.round(evalResult.ratio * 100)) });
+        scheduleSessionRender(session, false);
+        toBottomIfVisible();
+
+        try {
+          const compactRes = await requestContextCompaction({
+            model: config.model,
+            prevSummary: plan.prevSummaryText,
+            messages: plan.messagesToCompact,
+            lang: config.lang,
+            token: config.token,
+            signal: session.controller.signal,
+            contextLength: evalResult.contextLength,
+          });
+          if (session.deleted) return;
+          if (compactRes && compactRes.summary) {
+            c.compaction = {
+              summarizedUpToId: plan.watermarkMsgId,
+              summarizedCount: plan.totalCompactedCount,
+              summaryText: compactRes.summary,
+              promptTokensBefore: Math.round(evalResult.effectiveTokens),
+              contextLength: evalResult.contextLength,
+              compactionCount: ((c.compaction && c.compaction.compactionCount) || 0) + 1,
+              model: compactRes.model || config.model,
+              updatedAt: Date.now(),
+            };
+            await ZenMuxDB.putConversation(c);
+            if (isSessionVisible(session) && typeof options.onCompactionUpdated === 'function') {
+              options.onCompactionUpdated(c);
+            }
+          }
+        } catch (compactErr) {
+          if (compactErr && compactErr.name === 'AbortError') throw compactErr;
+          console.warn('[Compaction] Failed, continuing with existing context:', compactErr);
+          toast(t('chat.compactionSkipped'), 'info');
+        } finally {
+          session.isSearching = false;
+          session.searchStatusText = '';
+        }
+      }
+    }
+
+    if (session.deleted) return;
+    const slicedCtx = sliceConversationForPayload(c);
+    activeSummaryText = slicedCtx.summaryText;
+    activeCompactedCount = slicedCtx.compactedCount;
+
+    currentHistory = slicedCtx.messages.map((m) => {
+      if (m.role === 'user' && m.images && m.images.length) {
+        const parts = [];
+        if (m.content && m.content.trim()) {
+          parts.push({ type: 'text', text: m.content });
+        } else {
+          parts.push({ type: 'text', text: config.lang === 'en' ? 'Please analyze the uploaded content.' : '请分析上述内容' });
+        }
+        m.images.forEach((img) => {
+          parts.push({
+            type: 'image_url',
+            image_url: { url: img.dataUrl, detail: 'auto' }
+          });
+        });
+        return { role: 'user', content: parts };
+      }
+      return { role: m.role, content: m.content || '' };
+    });
+
     let lastCallSignature = '';
     let duplicateCallCount = 0;
     let isTerminatedEarly = false;
@@ -469,6 +543,9 @@ export async function executeAssistantStream(userMsg, options = {}) {
       const payload = buildPayload(currentHistory, true);
       const streamResult = await runStream(payload);
       if (session.deleted) return;
+      if (session.basePromptTokens === null && streamResult && streamResult.usage && streamResult.usage.prompt_tokens > 0) {
+        session.basePromptTokens = streamResult.usage.prompt_tokens;
+      }
 
       const toolCalls = streamResult && streamResult.toolCalls;
       const activeCall = (toolCalls && toolCalls.length) ? toolCalls[0] : null;
@@ -607,13 +684,18 @@ export async function executeAssistantStream(userMsg, options = {}) {
     if (session.deleted) return;
     scheduleSessionRender(session, true);
     if (session.acc || session.reasonAcc) {
+      const finalUsage = session.capturedUsage
+        ? (session.basePromptTokens > 0
+            ? { ...session.capturedUsage, base_prompt_tokens: session.basePromptTokens }
+            : session.capturedUsage)
+        : undefined;
       const asstMsg = {
         id: session.draftMsgId,
         role: 'assistant',
         content: session.acc,
         reasoning: session.reasonAcc || undefined,
         sources: (session.activeSources && session.activeSources.length) ? session.activeSources : undefined,
-        usage: session.capturedUsage || undefined,
+        usage: finalUsage,
         model: config.model || undefined,
         createdAt: Date.now()
       };
@@ -657,13 +739,18 @@ export async function executeAssistantStream(userMsg, options = {}) {
     scheduleSessionRender(session, true);
     if (e.name === 'AbortError') {
       if (session.acc || session.reasonAcc) {
+        const partialUsage = session.capturedUsage
+          ? (session.basePromptTokens > 0
+              ? { ...session.capturedUsage, base_prompt_tokens: session.basePromptTokens }
+              : session.capturedUsage)
+          : undefined;
         const partialMsg = {
           id: session.draftMsgId,
           role: 'assistant',
           content: session.acc,
           reasoning: session.reasonAcc || undefined,
           sources: (session.activeSources && session.activeSources.length) ? session.activeSources : undefined,
-          usage: session.capturedUsage || undefined,
+          usage: partialUsage,
           model: config.model || undefined,
           createdAt: Date.now()
         };
@@ -729,6 +816,7 @@ export async function executeImageGeneration(userMsg, options = {}) {
     isSearching: false,
     searchStatusText: '',
     capturedUsage: null,
+    basePromptTokens: null,
     imageElapsed: 0,
     mountedBodyEl: null,
     mountedSkeletonEl: null,

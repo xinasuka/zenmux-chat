@@ -5,6 +5,7 @@ import { el, state, isCurrentConvBusy, esc, formatSize, getHostname, calculateSe
 import { renderMd, renderParts } from './markdown.js';
 import { createAudioPlayerDrawer, stopGlobalAudio } from './tts.js';
 import { ZenMuxDB } from './db.js';
+import { findCompactionWatermarkIndex } from './compaction.js';
 import { t } from './i18n.js';
 
 let toastTimer = null;
@@ -509,6 +510,74 @@ export function createImageCard(item, onRegenerate) {
   }
 
   return card;
+}
+
+export function createCompactionDivider(compaction) {
+  const details = document.createElement('details');
+  details.className = 'compaction-divider';
+
+  const count = (compaction && compaction.summarizedCount) || 0;
+  const tokens = ((compaction && compaction.promptTokensBefore) || 0).toLocaleString();
+  const limit = ((compaction && compaction.contextLength) || 0).toLocaleString();
+  const round = (compaction && compaction.compactionCount) || 1;
+
+  const summary = document.createElement('summary');
+  summary.className = 'compaction-divider-bar';
+  summary.innerHTML =
+    `<span class="compaction-divider-line" aria-hidden="true"></span>` +
+    `<span class="compaction-divider-pill">` +
+      `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+        `<polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>` +
+        `<polyline points="2 17 12 22 22 17"></polyline>` +
+        `<polyline points="2 12 12 17 22 12"></polyline>` +
+      `</svg>` +
+      `<span>${esc(t('chat.compactionBanner', { count }))}</span>` +
+      `<svg class="compaction-divider-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+        `<polyline points="6 9 12 15 18 9"></polyline>` +
+      `</svg>` +
+    `</span>` +
+    `<span class="compaction-divider-line" aria-hidden="true"></span>`;
+
+  const card = document.createElement('div');
+  card.className = 'compaction-summary-card';
+
+  const meta = document.createElement('div');
+  meta.className = 'compaction-summary-meta';
+  meta.textContent = t('chat.compactionMeta', { count, tokens, limit, round });
+
+  const body = document.createElement('div');
+  body.className = 'compaction-summary-body';
+  body.innerHTML = renderMd((compaction && compaction.summaryText) || '');
+
+  card.appendChild(meta);
+  card.appendChild(body);
+  details.appendChild(summary);
+  details.appendChild(card);
+  return details;
+}
+
+export function applyCompactionToThreadDom(threadInner, conv) {
+  if (!threadInner) return;
+  threadInner.querySelectorAll('.compaction-divider').forEach((n) => n.remove());
+  const msgNodes = threadInner.querySelectorAll('.msg[data-msg-index]');
+  msgNodes.forEach((n) => n.classList.remove('is-compacted'));
+
+  if (!conv || !conv.compaction || !conv.compaction.summaryText) return;
+  const wIdx = findCompactionWatermarkIndex(conv);
+  if (wIdx < 0) return;
+
+  let targetNode = null;
+  msgNodes.forEach((n) => {
+    const idx = Number(n.getAttribute('data-msg-index'));
+    if (Number.isFinite(idx) && idx <= wIdx) {
+      n.classList.add('is-compacted');
+    }
+    if (idx === wIdx) targetNode = n;
+  });
+
+  if (targetNode && typeof targetNode.after === 'function') {
+    targetNode.after(createCompactionDivider(conv.compaction));
+  }
 }
 
 export function bubble(role, content, images, reasoning, files, displayContent, sources, usage, model, msgIndex, onRegenerate, imageMeta) {

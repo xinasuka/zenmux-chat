@@ -5,9 +5,10 @@ import { el, state, LS, uid, formatSize, getHostname, APP_VERSION, esc, hasImage
 import { ZenMuxDB } from './db.js';
 import { initTheme, applyTheme, syncThemePillsUI } from './theme.js';
 import { MemoryStore, MAX_MEMORY_ITEMS } from './memory.js';
-import { toast, bubble, openLightbox, closeLightbox, TitleExtractor, updateSidebarFooter, initParamPickers, syncParamPicker, closeAllParamPickers, initSettingsPickers, syncSettingsPicker, closeAllSettingsPickers } from './ui.js';
+import { toast, bubble, applyCompactionToThreadDom, openLightbox, closeLightbox, TitleExtractor, updateSidebarFooter, initParamPickers, syncParamPicker, closeAllParamPickers, initSettingsPickers, syncSettingsPicker, closeAllSettingsPickers } from './ui.js';
 import { renderAttachmentsTray, processIncomingFiles } from './attachments.js';
 import { executeAssistantStream, executeImageGeneration, detachSessionDom, mountActiveSession, abortSession, abortAllSessions, flushActiveSessionsToDB } from './chat.js';
+import { reconcileCompactionAfterTruncation } from './compaction.js';
 import { PluginRegistry } from './plugins.js';
 import { initVersionChecker, flushPendingUpdate } from './updater.js';
 import { initVoiceDictation } from './audio.js';
@@ -1241,6 +1242,7 @@ export function regenerateFrom(asstIndex) {
 
   const userMsg = c.messages[userIndex];
   c.messages = c.messages.slice(0, userIndex + 1);
+  reconcileCompactionAfterTruncation(c);
   ZenMuxDB.putConversation(c).then(() => {
     if (state.currentId === c.id) renderThread();
     executeAssistantStream(userMsg, {
@@ -1248,6 +1250,11 @@ export function regenerateFrom(asstIndex) {
       onUpdateConvList: renderConvList,
       onRegenerate: regenerateFrom,
       onSyncSend: syncSend,
+      onCompactionUpdated: (conv) => {
+        if (state.currentId === conv.id && el.threadInner) {
+          applyCompactionToThreadDom(el.threadInner, conv);
+        }
+      },
     });
   });
 }
@@ -1291,6 +1298,7 @@ export function renderThread() {
         bubble(m.role, m.content, m.images, m.reasoning, m.files, m.displayContent, m.sources, m.usage, m.model, idx, regenerateFrom, imgMeta)
       );
     });
+    applyCompactionToThreadDom(el.threadInner, c);
   }
   if (hasActive) {
     mountActiveSession(c.id);
@@ -1417,6 +1425,11 @@ export function send() {
       onUpdateConvList: renderConvList,
       onRegenerate: regenerateFrom,
       onSyncSend: syncSend,
+      onCompactionUpdated: (conv) => {
+        if (state.currentId === conv.id && el.threadInner) {
+          applyCompactionToThreadDom(el.threadInner, conv);
+        }
+      },
     });
   }
 }
