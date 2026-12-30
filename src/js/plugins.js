@@ -18,6 +18,11 @@ const ALL_PLUGINS = [
       en: 'Search live web facts, technical documentation, coding tutorials, and encyclopedia pages'
     },
     defaultEnabled: true,
+    cachePolicy: {
+      ttlMs: 20 * 60 * 1000,
+      includeSearchDepth: true,
+      isCacheable: (d) => Boolean(d && Array.isArray(d.results) && d.results.length > 0),
+    },
     toolSchema: {
       type: 'function',
       function: {
@@ -35,9 +40,9 @@ const ALL_PLUGINS = [
         }
       }
     },
-    async execute(args, token) {
+    async execute(args, token, opts = {}) {
       const query = (args && args.query) ? String(args.query).trim() : '';
-      const count = getSearchCountByDepth(state.searchDepth);
+      const count = getSearchCountByDepth(opts.searchDepth || state.searchDepth);
       const res = await fetch('/api/plugins/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
@@ -89,6 +94,11 @@ const ALL_PLUGINS = [
       en: 'Tencent Cloud Yuanbao Search (WSA SearchPro) for real-time Chinese and global web retrieval'
     },
     defaultEnabled: false,
+    cachePolicy: {
+      ttlMs: 20 * 60 * 1000,
+      includeSearchDepth: true,
+      isCacheable: (d) => Boolean(d && Array.isArray(d.results) && d.results.length > 0),
+    },
     toolSchema: {
       type: 'function',
       function: {
@@ -114,9 +124,9 @@ const ALL_PLUGINS = [
         }
       }
     },
-    async execute(args, token) {
+    async execute(args, token, opts = {}) {
       const query = (args && args.query) ? String(args.query).trim() : '';
-      const count = getSearchCountByDepth(state.searchDepth);
+      const count = getSearchCountByDepth(opts.searchDepth || state.searchDepth);
       const body = { query, max_results: count };
       if (args && args.freshness) body.freshness = String(args.freshness).trim();
       if (args && args.site) body.site = String(args.site).trim();
@@ -168,6 +178,11 @@ const ALL_PLUGINS = [
       en: 'Extract full-text clean Markdown content from dynamic React/SPA web pages'
     },
     defaultEnabled: true,
+    cachePolicy: {
+      ttlMs: 24 * 60 * 60 * 1000,
+      includeSearchDepth: false,
+      isCacheable: (d) => Boolean(d && typeof d.markdown === 'string' && d.markdown.trim().length > 0),
+    },
     toolSchema: {
       type: 'function',
       function: {
@@ -239,6 +254,11 @@ const ALL_PLUGINS = [
       en: 'Search 200M+ academic papers, core abstracts, authors, citations, and DOI links'
     },
     defaultEnabled: false,
+    cachePolicy: {
+      ttlMs: 24 * 60 * 60 * 1000,
+      includeSearchDepth: false,
+      isCacheable: (d) => Boolean(d && Array.isArray(d.papers) && d.papers.length > 0),
+    },
     toolSchema: {
       type: 'function',
       function: {
@@ -311,6 +331,11 @@ const ALL_PLUGINS = [
       en: 'Search 250M+ scholarly works, citation graphs, author institutions, and open-access DOIs'
     },
     defaultEnabled: false,
+    cachePolicy: {
+      ttlMs: 24 * 60 * 60 * 1000,
+      includeSearchDepth: false,
+      isCacheable: (d) => Boolean(d && Array.isArray(d.works) && d.works.length > 0),
+    },
     toolSchema: {
       type: 'function',
       function: {
@@ -382,6 +407,11 @@ const ALL_PLUGINS = [
       en: 'Search 60M+ Wikipedia encyclopedia articles, definitions, and peer-reviewed facts'
     },
     defaultEnabled: false,
+    cachePolicy: {
+      ttlMs: 12 * 60 * 60 * 1000,
+      includeSearchDepth: false,
+      isCacheable: (d) => Boolean(d && Array.isArray(d.entries) && d.entries.length > 0),
+    },
     toolSchema: {
       type: 'function',
       function: {
@@ -459,6 +489,11 @@ const ALL_PLUGINS = [
       en: 'Search breaking headlines, press releases, and editorial coverage from 80,000+ news outlets'
     },
     defaultEnabled: false,
+    cachePolicy: {
+      ttlMs: 10 * 60 * 1000,
+      includeSearchDepth: false,
+      isCacheable: (d) => Boolean(d && Array.isArray(d.articles) && d.articles.length > 0),
+    },
     toolSchema: {
       type: 'function',
       function: {
@@ -528,6 +563,11 @@ const ALL_PLUGINS = [
       en: 'Live weather, temperature, humidity, precipitation, and 7-day forecast for any global city'
     },
     defaultEnabled: false,
+    cachePolicy: {
+      ttlMs: 10 * 60 * 1000,
+      includeSearchDepth: false,
+      isCacheable: (d) => Boolean(d && d.current && !d.error),
+    },
     toolSchema: {
       type: 'function',
       function: {
@@ -592,6 +632,11 @@ const ALL_PLUGINS = [
       en: 'Search trending open-source repositories, inspect stars, topics, README summaries, and releases'
     },
     defaultEnabled: false,
+    cachePolicy: {
+      ttlMs: 60 * 60 * 1000,
+      includeSearchDepth: false,
+      isCacheable: (d) => Boolean(d && ((d.mode === 'repo' && d.repo) || (Array.isArray(d.repos) && d.repos.length > 0))),
+    },
     toolSchema: {
       type: 'function',
       function: {
@@ -679,6 +724,11 @@ const ALL_PLUGINS = [
       en: 'Real-time cryptocurrency quotes (BTC/ETH/SOL), fiat exchange rates, and US stock quotes'
     },
     defaultEnabled: false,
+    cachePolicy: {
+      ttlMs: 2 * 60 * 1000,
+      includeSearchDepth: false,
+      isCacheable: (d) => Boolean(d && d.assetType && !d.error),
+    },
     toolSchema: {
       type: 'function',
       function: {
@@ -1084,5 +1134,47 @@ export class PluginRegistry {
 
   static getById(id) {
     return ALL_PLUGINS.find((p) => p.id === id);
+  }
+
+  static buildCacheKey(plugin, toolName, args, searchDepth = state.searchDepth) {
+    if (!plugin || !plugin.cachePolicy || !plugin.cachePolicy.ttlMs) return null;
+    const normalized = {};
+    if (args && typeof args === 'object' && !Array.isArray(args)) {
+      for (const k of Object.keys(args).sort()) {
+        const raw = args[k];
+        if (raw === undefined || raw === null) continue;
+        if (typeof raw === 'string') {
+          const trimmed = raw.trim();
+          if (!trimmed) continue;
+          if (k === 'url') {
+            try {
+              const u = new URL(trimmed);
+              u.hash = '';
+              normalized[k] = u.toString();
+            } catch (_) {
+              normalized[k] = trimmed;
+            }
+          } else {
+            normalized[k] = trimmed.replace(/\s+/g, ' ').toLowerCase();
+          }
+        } else {
+          normalized[k] = raw;
+        }
+      }
+    }
+    if (plugin.cachePolicy.includeSearchDepth) {
+      normalized._depth = getSearchCountByDepth(searchDepth);
+    }
+    return `tool:${toolName}:${JSON.stringify(normalized)}`;
+  }
+
+  static isResultCacheable(plugin, data) {
+    if (!plugin || !plugin.cachePolicy || !plugin.cachePolicy.ttlMs || !data || data.error) {
+      return false;
+    }
+    if (typeof plugin.cachePolicy.isCacheable === 'function') {
+      return Boolean(plugin.cachePolicy.isCacheable(data));
+    }
+    return true;
   }
 }

@@ -320,6 +320,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
     effort: state.effort,
     ctxN: state.ctxN,
     toolMaxTurns: (typeof state.toolMaxTurns === 'number') ? state.toolMaxTurns : 20,
+    searchDepth: state.searchDepth,
     instructions: state.instructions,
     instructionsEnabled: state.instructionsEnabled,
     memoryEnabled: state.memoryEnabled,
@@ -519,25 +520,49 @@ export async function executeAssistantStream(userMsg, options = {}) {
 
       const plugin = PluginRegistry.getByToolName(fnName);
       if (plugin) {
-        session.isSearching = true;
         const pName = PluginRegistry.getPluginName(plugin);
-        session.searchStatusText = config.lang === 'en' ? `Invoking [${pName}] tool...` : `正在调用【${pName}】插件…`;
-        scheduleSessionRender(session, false);
-        toBottomIfVisible();
-
+        const cacheKey = PluginRegistry.buildCacheKey(plugin, fnName, fnArgs, config.searchDepth);
         let pluginResult = null;
-        try {
-          pluginResult = await plugin.execute(fnArgs, config.token);
-        } catch (err) {
-          toast(config.lang === 'en' ? `Plugin [${pName}] notice: ${err.message || 'Execution failed'}` : `插件【${pName}】提示: ${err.message || '调用失败'}`, 'info');
-          pluginResult = { error: err.message };
+        let fromCache = false;
+
+        if (cacheKey) {
+          const cachedEntry = await ZenMuxDB.getToolCache(cacheKey);
+          if (cachedEntry && cachedEntry.result) {
+            pluginResult = cachedEntry.result;
+            fromCache = true;
+          }
         }
         if (session.deleted) return;
 
-        session.isSearching = false;
+        if (!fromCache) {
+          session.isSearching = true;
+          session.searchStatusText = config.lang === 'en' ? `Invoking [${pName}] tool...` : `正在调用【${pName}】插件…`;
+          scheduleSessionRender(session, false);
+          toBottomIfVisible();
+
+          let succeeded = false;
+          try {
+            pluginResult = await plugin.execute(fnArgs, config.token, { searchDepth: config.searchDepth });
+            succeeded = true;
+          } catch (err) {
+            toast(config.lang === 'en' ? `Plugin [${pName}] notice: ${err.message || 'Execution failed'}` : `插件【${pName}】提示: ${err.message || '调用失败'}`, 'info');
+            pluginResult = { error: err.message };
+          }
+          if (session.deleted) return;
+
+          session.isSearching = false;
+
+          if (succeeded && cacheKey && PluginRegistry.isResultCacheable(plugin, pluginResult)) {
+            ZenMuxDB.putToolCache(cacheKey, fnName, pluginResult, plugin.cachePolicy.ttlMs).catch(() => {});
+          }
+        }
 
         if (typeof plugin.formatCoTMarker === 'function') {
-          const cotMarker = plugin.formatCoTMarker(fnArgs, pluginResult);
+          let cotMarker = plugin.formatCoTMarker(fnArgs, pluginResult);
+          if (cotMarker && fromCache) {
+            const tag = config.lang === 'en' ? ' *(cached)*' : ' *(命中缓存)*';
+            cotMarker = cotMarker.replace(/(\s*)$/, `${tag}$1`);
+          }
           if (cotMarker) session.reasonAcc += cotMarker;
         }
 

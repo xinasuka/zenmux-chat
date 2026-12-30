@@ -2,9 +2,11 @@
 // High-performance asynchronous IndexedDB persistence layer for conversations and generated image assets.
 
 const DB_NAME = 'ZenMuxChatDB';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_CONV = 'conversations';
 const STORE_IMAGES = 'images';
+const STORE_TOOL_CACHE = 'tool_cache';
+const TOOL_CACHE_MAX_ENTRIES = 200;
 
 export const ZenMuxDB = {
   _db: null,
@@ -26,6 +28,11 @@ export const ZenMuxDB = {
         if (!db.objectStoreNames.contains(STORE_IMAGES)) {
           const imgStore = db.createObjectStore(STORE_IMAGES, { keyPath: 'id' });
           imgStore.createIndex('createdAt', 'createdAt', { unique: false });
+        }
+        if (!db.objectStoreNames.contains(STORE_TOOL_CACHE)) {
+          const cacheStore = db.createObjectStore(STORE_TOOL_CACHE, { keyPath: 'key' });
+          cacheStore.createIndex('expiresAt', 'expiresAt', { unique: false });
+          cacheStore.createIndex('cachedAt', 'cachedAt', { unique: false });
         }
       };
       req.onsuccess = (e) => {
@@ -136,6 +143,128 @@ export const ZenMuxDB = {
         req.onerror = (e) => reject(e.target.error);
       });
     });
+  },
+
+  // Isolated TTL-governed tool result cache (never modifies conversations store)
+  getToolCache(key, now = Date.now()) {
+    if (!key) return Promise.resolve(null);
+    return this.init().then((db) => {
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction([STORE_TOOL_CACHE], 'readonly');
+          const store = tx.objectStore(STORE_TOOL_CACHE);
+          const req = store.get(key);
+          req.onsuccess = () => {
+            const entry = req.result || null;
+            if (!entry) return resolve(null);
+            if (typeof entry.expiresAt !== 'number' || entry.expiresAt <= now) {
+              this.deleteToolCache(key).catch(() => {});
+              return resolve(null);
+            }
+            resolve(entry);
+          };
+          req.onerror = () => resolve(null);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    }).catch(() => null);
+  },
+
+  putToolCache(key, toolName, result, ttlMs, maxEntries = TOOL_CACHE_MAX_ENTRIES) {
+    if (!key || !ttlMs || ttlMs <= 0) return Promise.resolve(null);
+    const now = Date.now();
+    const record = {
+      key,
+      toolName: toolName || '',
+      result,
+      cachedAt: now,
+      expiresAt: now + ttlMs,
+    };
+    return this.init().then((db) => {
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction([STORE_TOOL_CACHE], 'readwrite');
+          const store = tx.objectStore(STORE_TOOL_CACHE);
+          const req = store.put(record);
+          req.onsuccess = () => {
+            this.pruneToolCache(maxEntries, now).catch(() => {});
+            resolve(record);
+          };
+          req.onerror = () => resolve(null);
+        } catch (_) {
+          resolve(null);
+        }
+      });
+    }).catch(() => null);
+  },
+
+  deleteToolCache(key) {
+    if (!key) return Promise.resolve();
+    return this.init().then((db) => {
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction([STORE_TOOL_CACHE], 'readwrite');
+          const store = tx.objectStore(STORE_TOOL_CACHE);
+          const req = store.delete(key);
+          req.onsuccess = () => resolve();
+          req.onerror = () => resolve();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }).catch(() => {});
+  },
+
+  pruneToolCache(maxEntries = TOOL_CACHE_MAX_ENTRIES, now = Date.now()) {
+    return this.init().then((db) => {
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction([STORE_TOOL_CACHE], 'readwrite');
+          const store = tx.objectStore(STORE_TOOL_CACHE);
+          const req = store.getAll();
+          req.onsuccess = () => {
+            const entries = Array.isArray(req.result) ? req.result : [];
+            const live = [];
+            for (const entry of entries) {
+              if (!entry || typeof entry.expiresAt !== 'number' || entry.expiresAt <= now) {
+                if (entry && entry.key) store.delete(entry.key);
+              } else {
+                live.push(entry);
+              }
+            }
+            if (live.length > maxEntries) {
+              live.sort((a, b) => (a.cachedAt || 0) - (b.cachedAt || 0));
+              const excess = live.length - maxEntries;
+              for (let i = 0; i < excess; i++) {
+                if (live[i] && live[i].key) store.delete(live[i].key);
+              }
+            }
+          };
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+          req.onerror = () => resolve();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }).catch(() => {});
+  },
+
+  clearToolCache() {
+    return this.init().then((db) => {
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction([STORE_TOOL_CACHE], 'readwrite');
+          const store = tx.objectStore(STORE_TOOL_CACHE);
+          const req = store.clear();
+          req.onsuccess = () => resolve();
+          req.onerror = () => resolve();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }).catch(() => {});
   }
 };
 
