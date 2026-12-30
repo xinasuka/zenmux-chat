@@ -585,6 +585,8 @@
   /* Bespoke Parameter Pickers (Visual Parity with Model Picker) */
   .param-picker-wrap {
     position: relative;
+    display: inline-flex;
+    align-items: center;
     flex: 0 0 auto;
   }
   .param-picker-wrap.open {
@@ -840,15 +842,6 @@
     .composer-toolbar{
       display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-bottom:5px;
       border-bottom:1px solid var(--line-soft);overflow:visible;
-    }
-    .composer-toolbar .composer-icon-btn{
-      width:30px;height:30px;
-    }
-    .composer-toolbar #voice-btn{
-      margin-left:auto;
-    }
-    #composer .param-picker-btn{
-      height:30px;min-height:30px;padding:0 8px;
     }
     #composer .param-picker-panel{
       max-width:calc(100vw - 24px);
@@ -1418,8 +1411,9 @@
   .composer-icon-btn{
     flex:0 0 auto;background:transparent;border:0;color:var(--fg-dim);border-radius:9px;
     width:34px;height:34px;cursor:pointer;display:flex;align-items:center;justify-content:center;
-    transition:color .15s,background .15s,opacity .15s,border-color .15s;margin-bottom:1px;
+    transition:color .15s,background .15s,opacity .15s,border-color .15s;
   }
+  .composer-icon-btn svg{display:block;flex-shrink:0}
   .composer-icon-btn:hover{color:var(--fg);background:rgba(255,255,255,.06)}
   .composer-icon-btn.active{
     color:var(--accent);background:rgba(127,119,221,.15);border:1px solid rgba(127,119,221,.35);
@@ -1430,9 +1424,10 @@
 
   .composer-pill-btn{
     flex:0 0 auto;background:transparent;border:1px solid var(--line-soft);color:var(--fg-dim);border-radius:9px;
-    height:34px;padding:0 8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
-    font-size:12.5px;transition:color .15s,background .15s,border-color .15s,transform .1s;margin-bottom:1px;
+    height:34px;min-height:34px;line-height:1;padding:0 9px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+    font-size:12.5px;transition:color .15s,background .15s,border-color .15s,transform .1s;
   }
+  .composer-pill-btn svg{display:block;flex-shrink:0}
   .composer-pill-btn:hover{color:var(--fg);background:rgba(255,255,255,.06);border-color:var(--line)}
   .composer-pill-btn.active{
     color:var(--accent);background:var(--accent-glow);border-color:rgba(127,119,221,.35);
@@ -1461,7 +1456,7 @@
     display:block;
   }
   #composer .param-picker-btn{
-    height:34px;min-height:34px;padding:0 9px;border-radius:9px;font-size:12px;
+    height:34px;min-height:34px;line-height:1;padding:0 9px;border-radius:9px;font-size:12.5px;
     background:transparent;border:1px solid var(--line-soft);color:var(--fg-dim);
     gap:5px;
   }
@@ -1506,9 +1501,23 @@
     #image-params-group{order:3}
     #voice-btn{order:4}
     #input, #composer-voice-overlay{order:5;min-width:0}
-    #chat-params-group{order:6;margin-bottom:1px}
+    #chat-params-group{order:6}
     #stop{order:7}
     #send{order:8}
+  }
+  @media (max-width: 768px){
+    .composer-toolbar .composer-icon-btn{
+      width:30px;height:30px;margin-bottom:0;
+    }
+    .composer-toolbar .composer-pill-btn{
+      height:30px;min-height:30px;padding:0 8px;font-size:12px;margin-bottom:0;
+    }
+    #composer .param-picker-btn{
+      height:30px;min-height:30px;padding:0 8px;font-size:12px;
+    }
+    .composer-toolbar #voice-btn{
+      margin-left:auto;
+    }
   }
 
   /* Generated Image Card Styles */
