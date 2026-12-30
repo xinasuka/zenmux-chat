@@ -37,7 +37,7 @@
 * **Personalized Custom Instructions**: Tell the AI your background, favorite writing style, or preferred format so it automatically follows your preferences in every conversation.
 * **Smart Long-Term Memory**: The AI remembers your enduring habits, ongoing projects, and background across conversations. You can easily review, click to modify, or clear your memories at any time in Settings.
 * **Configurable Dual-Engine TTS & Cloud ASR Dictation**: Listen to responses with natural neural speech (OpenAI TTS-1, Gemini, Qwen, Grok) or zero-cost offline browser synthesis; dictate prompts directly via high-fidelity Cloud ASR (Doubao, MiMo, Qwen, Whisper) with client-side VAD silence filtering.
-* **Images, Documents & Code**: Drag-and-drop support for images, PDF files, and 40+ code file formats.
+* **Images, Documents & Code**: Drag-and-drop support for images (`png`, `jpg`, `webp`, `gif`, etc.), rich documents (`PDF`, `DOCX`, `PPTX`, `XLSX` with zero-dependency client-side text and embedded/visual page image extraction), binary-file guarding, and 40+ code file formats.
 * **Real-Time Token Usage Metrics**: Transparent tracking of prompt, completion, and reasoning token consumption per conversational turn.
 * **One-Click Conversation Sharing**: Generate clean, shareable web links for any conversation turn with customizable expiration dates (1, 7, 30, 90 days, or permanent), preserving full markdown formatting, thinking processes, and images. Seamlessly integrates with native mobile share sheets to send rich preview cards directly to WeChat, Telegram, and X (Twitter). Recipients can view on any device or import the conversation into their own ZenChat with one click.
 * **Progressive Web App (PWA) & Mobile APK**: Install directly to your home screen on iOS and Android with full-screen standalone experience, offline shell caching, or compile into a native Android APK via Capacitor.
@@ -119,7 +119,7 @@ git clone https://github.com/xinasuka/zenmux-chat.git
 5. **智能长期记忆 (Long-Term Memory)**：AI 会在聊天中自动记住关于你的重要习惯和背景，跨会话持续生效。你可以在设置中随时查看、点击直接修改或清空所有记忆。
 6. **完整思考过程**：完整保留深度思考模型（如 DeepSeek-R1）在工具调用前后的完整思路与动作轨迹。
 7. **双向语音交互**：支持双引擎语音朗读（可自由配置 OpenAI、Gemini、通义千问、Grok 等云端拟真大模型或零消耗本地引擎，支持毫秒级进度拖拽与倍速切换）以及基于大模型云端 ASR（豆包、MiMo、Qwen、Whisper）与端侧 VAD 智能降噪静音切除的高精度语音输入。
-8. **多模态与文档解析**：支持图片上传、PDF 解析及 40+ 种常用编程语言与文档附件。
+8. **多模态与富文档解析**：支持图片上传、40+ 种常用编程语言与文档附件，以及全浏览器端零依赖解析 `PDF`、`DOCX`、`PPTX`、`XLSX` 的结构化文本与内嵌/视觉页面图像（附带二进制文件防乱码保护）。
 9. **Token 用量与消耗透明追踪**：每轮对话均支持直观查看 Prompt 输入、Completion 输出及深度推理的精确 Token 消耗指标。
 10. **一键对话快照与原生分享**：支持将任意轮次的精彩问答一键发布为在线网页，支持自选有效期（1天、7天、30天、90天或永久有效），完整保留排版、思考过程与配图。一键唤起手机系统分享，发送至微信、Telegram、X (Twitter) 等社交平台时自动呈现精美预览大卡片；好友无需注册即可直接浏览，或一键导入到自己的 ZenChat 中继续追问。
 11. **PWA 与 Android APK 原生编译**：支持一键添加到 iOS 与 Android 桌面作为独立全屏应用使用；同时内置 Capacitor 工具链，支持一行命令编译生成独立的 Android APK 安装包。

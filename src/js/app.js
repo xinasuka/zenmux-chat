@@ -1306,14 +1306,24 @@ export function send() {
     return;
   }
 
-  const images = atts.filter((a) => a.type === 'image');
-  const files = atts.filter((a) => a.type === 'file');
+  const directImages = atts.filter((a) => a.type === 'image');
+  const rawFiles = atts.filter((a) => a.type === 'file');
 
   const meta = state.modelMeta[state.model];
-  if (images.length && meta && !hasVision(meta)) {
+  if (directImages.length && meta && !hasVision(meta)) {
     toast(t('chat.noVisionSupport') || '当前模型不支持图片输入，请切换至支持视觉的模型', 'info');
     return;
   }
+
+  const canSendVision = !meta || hasVision(meta);
+  const docImages = canSendVision
+    ? rawFiles.flatMap((f) => (Array.isArray(f.extractedImages) ? f.extractedImages : []))
+    : [];
+  const images = directImages.concat(docImages).slice(0, 10);
+  const files = rawFiles.map(({ extractedImages, ...rest }) => {
+    const imageCount = Array.isArray(extractedImages) ? extractedImages.length : 0;
+    return imageCount > 0 ? { ...rest, imageCount } : rest;
+  });
 
   const c = state.currentConv;
   if (!c) return;
@@ -1337,7 +1347,8 @@ export function send() {
     const fileContextBlocks = files.map((f) => {
       const lang = f.ext || 'text';
       const linesInfo = f.lines ? (state.lang === 'en' ? `, ${f.lines} lines` : `, ${f.lines}行`) : '';
-      const header = state.lang === 'en' ? `--- Attached File: ${f.name} (${formatSize(f.size)}${linesInfo}) ---` : `--- 附件文件: ${f.name} (${formatSize(f.size)}${linesInfo}) ---`;
+      const imgInfo = f.imageCount ? (state.lang === 'en' ? `, ${f.imageCount} extracted images attached` : `, 已附带 ${f.imageCount} 张提取图片`) : '';
+      const header = state.lang === 'en' ? `--- Attached File: ${f.name} (${formatSize(f.size)}${linesInfo}${imgInfo}) ---` : `--- 附件文件: ${f.name} (${formatSize(f.size)}${linesInfo}${imgInfo}) ---`;
       const footer = state.lang === 'en' ? '--- End of Attachment ---' : '--- 附件结束 ---';
       return `${header}\n\`\`\`${lang}\n${f.text}\n\`\`\`\n${footer}`;
     }).join('\n\n');
