@@ -852,7 +852,7 @@ export function initParamPickers() {
     sel.classList.add('param-select-hidden');
 
     const wrap = document.createElement('div');
-    wrap.className = 'param-picker-wrap' + (sel.id === 'effort' ? ' align-right' : '');
+    wrap.className = 'param-picker-wrap' + (sel.id === 'effort' && window.innerWidth > 768 ? ' align-right' : '');
     wrap.id = `param-picker-${sel.id}`;
 
     const btn = document.createElement('button');
@@ -993,9 +993,9 @@ export function initParamPickers() {
         wrap.classList.add('open');
         btn.setAttribute('aria-expanded', 'true');
 
-        // Dynamic edge collision detection: keep effort anchored right, otherwise align right if panel would overflow
+        // Dynamic edge collision detection: anchor effort right on desktop; detect collision dynamically on mobile
         const rect = wrap.getBoundingClientRect();
-        if (sel.id === 'effort' || rect.left + 140 > window.innerWidth || (window.innerWidth <= 768 && rect.left + rect.width / 2 > window.innerWidth / 2)) {
+        if ((sel.id === 'effort' && window.innerWidth > 768) || rect.left + 140 > window.innerWidth || (window.innerWidth <= 768 && rect.left + rect.width / 2 > window.innerWidth / 2)) {
           wrap.classList.add('align-right');
         } else {
           wrap.classList.remove('align-right');

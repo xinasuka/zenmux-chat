@@ -844,7 +844,7 @@
     .composer-toolbar .composer-icon-btn{
       width:30px;height:30px;
     }
-    .composer-toolbar #chat-params-group{
+    .composer-toolbar #voice-btn{
       margin-left:auto;
     }
     #composer .param-picker-btn{
@@ -1481,7 +1481,6 @@
     top:auto;bottom:calc(100% + 6px);transform:translateY(4px) scale(0.98);
     transform-origin:bottom left;
   }
-  #composer #param-picker-effort .param-picker-panel,
   #composer .param-picker-wrap.align-right .param-picker-panel{
     left:auto;right:0;transform-origin:bottom right;
   }
@@ -1492,6 +1491,9 @@
     display:none!important;
   }
   @media (min-width: 769px){
+    #composer #param-picker-effort .param-picker-panel{
+      left:auto;right:0;transform-origin:bottom right;
+    }
     #composer{
       gap:6px;
     }
