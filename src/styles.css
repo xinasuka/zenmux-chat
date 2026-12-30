@@ -1467,7 +1467,7 @@
     color:var(--accent);background:var(--accent-glow);border-color:rgba(127,119,221,.35);
   }
   #composer #param-picker-effort .param-picker-btn.is-off{
-    opacity:.68;
+    color:var(--fg-faint);background:transparent;border-color:var(--line-soft);opacity:.78;
   }
   #composer .param-picker-wrap.open .param-picker-btn{
     color:var(--accent);background:var(--accent-glow);border-color:rgba(127,119,221,.35);
