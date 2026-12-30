@@ -898,8 +898,11 @@ export function initParamPickers() {
     btn.appendChild(arrowSvg);
 
     const panel = document.createElement('div');
-    panel.className = 'param-picker-panel';
-    panel.setAttribute('role', 'listbox');
+    panel.className = 'param-picker-panel' + (sel.id === 'effort' ? ' effort-slider-panel' : '');
+    panel.setAttribute('role', sel.id === 'effort' ? 'dialog' : 'listbox');
+    if (sel.id === 'effort') {
+      panel.addEventListener('click', (e) => e.stopPropagation());
+    }
 
     wrap.appendChild(btn);
     wrap.appendChild(panel);
@@ -908,16 +911,70 @@ export function initParamPickers() {
       sel.parentNode.insertBefore(wrap, sel.nextSibling);
     }
 
+    const EFFORT_STEPS = sel.id === 'effort' ? [
+      { value: 'off', titleKey: 'params.effortLevelOff', descKey: 'params.effortDescOff' },
+      { value: 'minimal', titleKey: 'params.effortLevelMinimal', descKey: 'params.effortDescMinimal' },
+      { value: 'low', titleKey: 'params.effortLevelLow', descKey: 'params.effortDescLow' },
+      { value: '', titleKey: 'params.effortLevelDefault', descKey: 'params.effortDescDefault' },
+      { value: 'high', titleKey: 'params.effortLevelHigh', descKey: 'params.effortDescHigh' },
+      { value: 'xhigh', titleKey: 'params.effortLevelXhigh', descKey: 'params.effortDescXhigh' },
+    ] : null;
+    const EFFORT_MAX_IDX = EFFORT_STEPS ? EFFORT_STEPS.length - 1 : 0;
+
+    let sliderTitleEl = null;
+    let sliderSubEl = null;
+    let sliderTrackEl = null;
+    let sliderDotEls = [];
+    let sliderScaleLeftEl = null;
+    let sliderScaleRightEl = null;
+
+    function resolveEffortIndex() {
+      const val = sel.value === 'medium' ? '' : (sel.value || '');
+      const idx = EFFORT_STEPS.findIndex((s) => s.value === val);
+      return idx >= 0 ? idx : 3;
+    }
+
+    function applyEffortStep(idx) {
+      const clamped = Math.max(0, Math.min(EFFORT_MAX_IDX, idx));
+      const nextVal = EFFORT_STEPS[clamped].value;
+      if (sel.value !== nextVal) {
+        sel.value = nextVal;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      syncUI();
+    }
+
     function syncUI() {
       btn.disabled = !!sel.disabled;
       btn.title = sel.title || '';
       const activeOpt = Array.from(sel.options).find((o) => o.value === sel.value) || sel.options[0];
       label.textContent = activeOpt ? activeOpt.textContent : '';
 
-      if (sel.id === 'effort') {
-        const isOff = sel.value === 'off';
+      if (sel.id === 'effort' && EFFORT_STEPS) {
+        const idx = resolveEffortIndex();
+        const step = EFFORT_STEPS[idx];
+        const isOff = step.value === 'off';
+        const ratio = EFFORT_MAX_IDX > 0 ? idx / EFFORT_MAX_IDX : 0;
         btn.classList.toggle('is-off', isOff);
         btn.classList.toggle('is-active', !isOff && !sel.disabled);
+        panel.classList.toggle('is-off', isOff);
+        panel.style.setProperty('--effort-ratio', String(ratio));
+        panel.style.setProperty('--effort-fill-width', idx === 0 ? '0px' : `calc(28px + (100% - 28px) * ${ratio})`);
+
+        const titleText = t(step.titleKey);
+        if (sliderTitleEl) sliderTitleEl.textContent = titleText;
+        if (sliderSubEl) sliderSubEl.textContent = t(step.descKey);
+        if (sliderScaleLeftEl) sliderScaleLeftEl.textContent = t('params.effortLevelOff');
+        if (sliderScaleRightEl) sliderScaleRightEl.textContent = t('params.effortLevelXhigh');
+        if (sliderTrackEl) {
+          sliderTrackEl.setAttribute('aria-valuenow', String(idx));
+          sliderTrackEl.setAttribute('aria-valuetext', titleText);
+        }
+        sliderDotEls.forEach((dot, dotIdx) => {
+          dot.classList.toggle('in-fill', idx > 0 && dotIdx < idx);
+          dot.classList.toggle('is-current', dotIdx === idx);
+        });
+        return;
       }
 
       panel.querySelectorAll('.param-picker-item').forEach((item) => {
@@ -927,7 +984,122 @@ export function initParamPickers() {
       });
     }
 
+    function renderEffortSlider() {
+      panel.innerHTML = '';
+
+      const header = document.createElement('div');
+      header.className = 'effort-slider-header';
+      sliderTitleEl = document.createElement('div');
+      sliderTitleEl.className = 'effort-slider-title';
+      sliderSubEl = document.createElement('div');
+      sliderSubEl.className = 'effort-slider-sub';
+      header.appendChild(sliderTitleEl);
+      header.appendChild(sliderSubEl);
+
+      sliderTrackEl = document.createElement('div');
+      sliderTrackEl.className = 'effort-slider-track';
+      sliderTrackEl.setAttribute('role', 'slider');
+      sliderTrackEl.setAttribute('tabindex', '0');
+      sliderTrackEl.setAttribute('aria-valuemin', '0');
+      sliderTrackEl.setAttribute('aria-valuemax', String(EFFORT_MAX_IDX));
+      sliderTrackEl.setAttribute('aria-label', t('params.effortTitle'));
+
+      const fill = document.createElement('div');
+      fill.className = 'effort-slider-fill';
+      sliderTrackEl.appendChild(fill);
+
+      const dotsWrap = document.createElement('div');
+      dotsWrap.className = 'effort-slider-dots';
+      sliderDotEls = EFFORT_STEPS.map((_, idx) => {
+        const dot = document.createElement('span');
+        dot.className = 'effort-slider-dot';
+        const frac = EFFORT_MAX_IDX > 0 ? idx / EFFORT_MAX_IDX : 0;
+        dot.style.left = `calc(14px + (100% - 28px) * ${frac})`;
+        dotsWrap.appendChild(dot);
+        return dot;
+      });
+      sliderTrackEl.appendChild(dotsWrap);
+
+      const thumb = document.createElement('div');
+      thumb.className = 'effort-slider-thumb';
+      sliderTrackEl.appendChild(thumb);
+
+      const scale = document.createElement('div');
+      scale.className = 'effort-slider-scale';
+      sliderScaleLeftEl = document.createElement('span');
+      sliderScaleRightEl = document.createElement('span');
+      scale.appendChild(sliderScaleLeftEl);
+      scale.appendChild(sliderScaleRightEl);
+
+      let dragging = false;
+      function stepFromClientX(clientX) {
+        const rect = sliderTrackEl.getBoundingClientRect();
+        const usable = Math.max(1, rect.width - 28);
+        const frac = Math.min(1, Math.max(0, (clientX - rect.left - 14) / usable));
+        return Math.round(frac * EFFORT_MAX_IDX);
+      }
+
+      sliderTrackEl.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dragging = true;
+        sliderTrackEl.classList.add('dragging');
+        if (typeof sliderTrackEl.setPointerCapture === 'function') {
+          try { sliderTrackEl.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+        applyEffortStep(stepFromClientX(e.clientX));
+      });
+
+      sliderTrackEl.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        applyEffortStep(stepFromClientX(e.clientX));
+      });
+
+      function endDrag(e) {
+        if (!dragging) return;
+        dragging = false;
+        sliderTrackEl.classList.remove('dragging');
+        if (typeof sliderTrackEl.releasePointerCapture === 'function' && e && e.pointerId !== undefined) {
+          try { sliderTrackEl.releasePointerCapture(e.pointerId); } catch (_) {}
+        }
+      }
+
+      sliderTrackEl.addEventListener('pointerup', endDrag);
+      sliderTrackEl.addEventListener('pointercancel', endDrag);
+
+      sliderTrackEl.addEventListener('keydown', (e) => {
+        const cur = resolveEffortIndex();
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          applyEffortStep(cur - 1);
+        } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          applyEffortStep(cur + 1);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          applyEffortStep(0);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          applyEffortStep(EFFORT_MAX_IDX);
+        } else if (e.key === 'Enter' || e.key === 'Escape') {
+          e.preventDefault();
+          wrap.classList.remove('open');
+          btn.setAttribute('aria-expanded', 'false');
+          btn.focus();
+        }
+      });
+
+      panel.appendChild(header);
+      panel.appendChild(sliderTrackEl);
+      panel.appendChild(scale);
+      syncUI();
+    }
+
     function renderOptions() {
+      if (sel.id === 'effort' && EFFORT_STEPS) {
+        renderEffortSlider();
+        return;
+      }
       panel.innerHTML = '';
       Array.from(sel.options).forEach((opt) => {
         const item = document.createElement('div');
@@ -995,7 +1167,8 @@ export function initParamPickers() {
 
         // Dynamic edge collision detection: anchor effort right on desktop; detect collision dynamically on mobile
         const rect = wrap.getBoundingClientRect();
-        if ((sel.id === 'effort' && window.innerWidth > 768) || rect.left + 140 > window.innerWidth || (window.innerWidth <= 768 && rect.left + rect.width / 2 > window.innerWidth / 2)) {
+        const panelW = sel.id === 'effort' ? 244 : 140;
+        if ((sel.id === 'effort' && window.innerWidth > 768) || rect.left + panelW > window.innerWidth || (window.innerWidth <= 768 && rect.left + rect.width / 2 > window.innerWidth / 2)) {
           wrap.classList.add('align-right');
         } else {
           wrap.classList.remove('align-right');

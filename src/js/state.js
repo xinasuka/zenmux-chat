@@ -1,7 +1,7 @@
 // js/state.js
 // Centralized state, DOM element selectors, LocalStorage keys, and core utilities.
 
-export const APP_VERSION = '2.32.4';
+export const APP_VERSION = '2.33.0';
 export const DEFAULT_ASR_MODEL = 'qwen/qwen-audio-3.1-asr-flash';
 
 export const LS = {
@@ -34,6 +34,7 @@ export const LS = {
 
 const $ = (id) => (typeof document !== 'undefined' ? document.getElementById(id) : null);
 const getStorageItem = (key) => (typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null);
+const initialEffort = getStorageItem(LS.effort) || '';
 
 export const el = {
   sidebar: $('sidebar'),
@@ -161,7 +162,7 @@ export const state = {
   conversations: [],
   currentId: getStorageItem(LS.cur) || null,
   currentConv: null,
-  effort: getStorageItem(LS.effort) || '',
+  effort: initialEffort === 'medium' ? '' : initialEffort,
   searchDepth: getStorageItem(LS.searchDepth) || 'standard',
   asrModel: getStorageItem(LS.asrModel) || DEFAULT_ASR_MODEL,
   vadEngine: getStorageItem(LS.vadEngine) || 'energy',

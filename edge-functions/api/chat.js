@@ -81,7 +81,10 @@ export async function onRequestPost(context) {
         delete payload.temperature;
         modified = true;
       }
-      if (/reasoning/i.test(detail) && /(?:deprecated|unsupported|not supported|invalid|disallowed|extra fields|cannot be disabled|unrecognized)/i.test(detail)) {
+      if (payload.reasoning_effort === 'xhigh' && /(?:xhigh|reasoning_effort|enum|invalid|unsupported|not supported|must be one of)/i.test(detail)) {
+        payload.reasoning_effort = 'high';
+        modified = true;
+      } else if (/reasoning/i.test(detail) && /(?:deprecated|unsupported|not supported|invalid|disallowed|extra fields|cannot be disabled|unrecognized)/i.test(detail)) {
         delete payload.reasoning;
         delete payload.reasoning_effort;
         modified = true;
