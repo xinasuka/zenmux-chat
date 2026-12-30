@@ -4,14 +4,15 @@
 
 // CACHE_NAME acts as the primary invalidation catalyst.
 // Synchronized atomically with package.json via scripts/bump.js on every release.
-const CACHE_NAME = 'zenchat-shell-v2.33.0';
+const CACHE_NAME = 'zenchat-shell-v2.33.1';
+const APP_VER = CACHE_NAME.replace('zenchat-shell-v', '');
 
 // Static application shell assets pre-cached during worker installation
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
-  '/styles.css',
-  '/js/app.js',
+  `/styles.css?v=${APP_VER}`,
+  `/js/app.js?v=${APP_VER}`,
   '/favicon.ico',
   '/icon.png',
   '/icon-192.png',
@@ -21,15 +22,25 @@ const PRECACHE_ASSETS = [
 
 /**
  * Installation Lifecycle Event
- * Fetches fresh application shell assets from the network and stores them
- * directly into the new CACHE_NAME bucket (bypassing active worker's cache).
+ * Fetches fresh application shell assets from the network (bypassing HTTP cache)
+ * and stores them directly into the new CACHE_NAME bucket.
  */
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
-        console.warn('[SW] Pre-cache partial failure:', err);
-      });
+      return Promise.all(
+        PRECACHE_ASSETS.map((asset) => {
+          return fetch(new Request(asset, { cache: 'reload' }))
+            .then((res) => {
+              if (res && res.status === 200) {
+                return cache.put(asset, res);
+              }
+            })
+            .catch((err) => {
+              console.warn('[SW] Pre-cache partial failure:', asset, err);
+            });
+        })
+      );
     }).then(() => self.skipWaiting()) // Instantly transition worker to activate phase
   );
 });
@@ -100,7 +111,29 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Stale-While-Revalidate: Serve cached shell asset instantly while updating cache in background
+  // 3. Network-First for HTML navigation documents so reloads always get matching ?v= CSS/JS pairs
+  const isHtmlNav =
+    event.request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname === '/index.html' ||
+    url.pathname === '/admin.html';
+  if (isHtmlNav) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) => {
+        return fetch(new Request(event.request, { cache: 'no-cache' }))
+          .then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+              cache.put(event.request, networkResponse.clone()).catch(() => {});
+            }
+            return networkResponse;
+          })
+          .catch(() => cache.match(event.request));
+      }).catch(() => fetch(event.request))
+    );
+    return;
+  }
+
+  // 4. Stale-While-Revalidate: Serve versioned static shell assets instantly while updating cache in background
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) => {
       return cache.match(event.request).then((cachedResponse) => {

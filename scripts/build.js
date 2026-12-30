@@ -14,6 +14,16 @@ const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 const srcDir = path.join(rootDir, 'src');
 const distDir = path.join(rootDir, 'dist');
+const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+const appVersion = pkg && pkg.version ? String(pkg.version).trim() : '0.0.0';
+
+function stampHtmlAssets(html, version) {
+  return html
+    .replace(/href="styles\.css(?:\?v=[^"]*)?"/g, `href="styles.css?v=${version}"`)
+    .replace(/src="js\/app\.js(?:\?v=[^"]*)?"/g, `src="js/app.js?v=${version}"`)
+    .replace(/href="admin\.css(?:\?v=[^"]*)?"/g, `href="admin.css?v=${version}"`)
+    .replace(/src="js\/admin\.js(?:\?v=[^"]*)?"/g, `src="js/admin.js?v=${version}"`);
+}
 
 async function build() {
   const startTime = performance.now();
@@ -79,7 +89,12 @@ async function build() {
     const src = path.join(srcDir, file);
     const dest = path.join(distDir, file);
     if (fs.existsSync(src)) {
-      fs.copyFileSync(src, dest);
+      if (file === 'index.html' || file === 'admin.html') {
+        const html = fs.readFileSync(src, 'utf8');
+        fs.writeFileSync(dest, stampHtmlAssets(html, appVersion), 'utf8');
+      } else {
+        fs.copyFileSync(src, dest);
+      }
     } else {
       console.warn(`[WARN] Static file not found: ${file}`);
     }
