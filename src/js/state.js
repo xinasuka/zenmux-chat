@@ -1,7 +1,7 @@
 // js/state.js
 // Centralized state, DOM element selectors, LocalStorage keys, and core utilities.
 
-export const APP_VERSION = '2.26.0';
+export const APP_VERSION = '2.27.0';
 
 export const LS = {
   cur: 'zm.current',
@@ -180,9 +180,26 @@ export const state = {
   rawModelList: [],
   modelMeta: {},
   pendingAttachments: [],
-  busy: false,
-  controller: null,
+  activeSessions: new Map(),
+  unreadDoneIds: new Set(),
+  drafts: new Map(),
 };
+
+export function getActiveSession(convId = state.currentId) {
+  return convId ? (state.activeSessions.get(convId) || null) : null;
+}
+
+export function isConvBusy(convId) {
+  return Boolean(convId && state.activeSessions.has(convId));
+}
+
+export function isCurrentConvBusy() {
+  return isConvBusy(state.currentId);
+}
+
+export function hasAnyActiveSession() {
+  return state.activeSessions.size > 0;
+}
 
 if (isNaN(state.ctxN)) state.ctxN = 20;
 if (isNaN(state.toolMaxTurns)) state.toolMaxTurns = 20;

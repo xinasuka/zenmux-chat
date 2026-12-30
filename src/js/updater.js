@@ -2,7 +2,7 @@
 // Single Page Application (SPA) version update detection, zero-cache polling,
 // Page Visibility API event integration, and non-intrusive notification manager.
 
-import { el, state, LS, APP_VERSION } from './state.js';
+import { el, state, LS, APP_VERSION, hasAnyActiveSession } from './state.js';
 import { t } from './i18n.js';
 
 const THROTTLE_MS = 5 * 60 * 1000;      // 5 minutes throttle between visibility checks
@@ -220,7 +220,7 @@ export async function checkVersionForUpdate(force = false, silentBanner = false)
         }).catch(() => {});
       }
       pendingNewVersion = remoteVer;
-      if (!state.busy && !silentBanner) {
+      if (!hasAnyActiveSession() && !silentBanner) {
         showUpdateBanner(remoteVer);
       }
       return { hasUpdate: true, remoteVersion: remoteVer, currentVersion: APP_VERSION };

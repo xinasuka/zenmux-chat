@@ -1,13 +1,13 @@
 // js/app.js
 // Main entrypoint and orchestrator for ZenMux Chat.
 
-import { el, state, LS, uid, formatSize, getHostname, APP_VERSION, esc, hasImageGen, isFree, hasReasoning } from './state.js';
+import { el, state, LS, uid, formatSize, getHostname, APP_VERSION, esc, hasImageGen, isFree, hasReasoning, getActiveSession, isConvBusy, isCurrentConvBusy, hasAnyActiveSession } from './state.js';
 import { ZenMuxDB } from './db.js';
 import { initTheme, applyTheme, syncThemePillsUI } from './theme.js';
 import { MemoryStore, MAX_MEMORY_ITEMS } from './memory.js';
 import { toast, bubble, openLightbox, closeLightbox, TitleExtractor, updateSidebarFooter, initParamPickers, syncParamPicker, closeAllParamPickers, initSettingsPickers, syncSettingsPicker, closeAllSettingsPickers } from './ui.js';
 import { renderAttachmentsTray, processIncomingFiles } from './attachments.js';
-import { executeAssistantStream, executeImageGeneration } from './chat.js';
+import { executeAssistantStream, executeImageGeneration, detachSessionDom, mountActiveSession, abortSession, abortAllSessions, flushActiveSessionsToDB } from './chat.js';
 import { PluginRegistry } from './plugins.js';
 import { initVersionChecker, flushPendingUpdate } from './updater.js';
 import { initVoiceDictation } from './audio.js';
@@ -132,11 +132,53 @@ export function autoGrow() {
 }
 
 export function syncSend() {
+  const active = getActiveSession(state.currentId);
   const hasContent = !!(el.input && el.input.value.trim()) || state.pendingAttachments.length > 0;
-  if (el.send) el.send.disabled = state.busy || !hasContent || !state.model;
-  if (!state.busy) {
+  if (active) {
+    if (el.send) {
+      el.send.style.display = 'none';
+      el.send.disabled = true;
+    }
+    if (el.stop) el.stop.style.display = 'flex';
+  } else {
+    if (el.stop) el.stop.style.display = 'none';
+    if (el.send) {
+      el.send.style.display = 'flex';
+      el.send.disabled = !hasContent || !state.model;
+    }
+  }
+  if (!hasAnyActiveSession()) {
     flushPendingUpdate();
   }
+}
+
+function saveCurrentDraft() {
+  if (!state.currentId || !el.input) return;
+  const val = el.input.value;
+  if (val && val.length > 0) {
+    state.drafts.set(state.currentId, val);
+  } else {
+    state.drafts.delete(state.currentId);
+  }
+}
+
+export function switchConversation(targetConv) {
+  if (!targetConv) return;
+  if (state.currentId && state.currentId !== targetConv.id) {
+    saveCurrentDraft();
+    detachSessionDom(state.currentId);
+  }
+  state.currentId = targetConv.id;
+  state.currentConv = targetConv;
+  state.unreadDoneIds.delete(targetConv.id);
+  localStorage.setItem(LS.cur, targetConv.id);
+  if (el.input) {
+    el.input.value = state.drafts.get(targetConv.id) || '';
+    autoGrow();
+  }
+  renderConvList();
+  renderThread();
+  syncSend();
 }
 
 export function hasVision(m) {
@@ -989,12 +1031,29 @@ export function handleIncomingFiles(fileList) {
 
 export function renderConvList() {
   if (!el.convList) return;
+  if (el.convList.querySelector('.conv-edit-input')) return;
   el.convList.innerHTML = '';
   state.conversations.forEach((c) => {
     const row = document.createElement('div');
-    row.className = 'conv' + (c.id === state.currentId ? ' active' : '');
+    const streaming = isConvBusy(c.id);
+    const unread = !streaming && state.unreadDoneIds.has(c.id);
+    row.className = 'conv'
+      + (c.id === state.currentId ? ' active' : '')
+      + (streaming ? ' is-streaming' : '')
+      + (unread ? ' has-unread' : '');
 
     let isEditing = false;
+
+    let statusDot = null;
+    if (streaming) {
+      statusDot = document.createElement('span');
+      statusDot.className = 'conv-status-dot streaming';
+      statusDot.title = t('sidebar.streamingTooltip');
+    } else if (unread) {
+      statusDot = document.createElement('span');
+      statusDot.className = 'conv-status-dot unread';
+      statusDot.title = t('sidebar.unreadDoneTooltip');
+    }
 
     const txt = document.createElement('span');
     txt.className = 'txt';
@@ -1015,7 +1074,7 @@ export function renderConvList() {
     delBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
 
     function startEdit() {
-      if (isEditing || state.busy) return;
+      if (isEditing) return;
       isEditing = true;
       const input = document.createElement('input');
       input.type = 'text';
@@ -1057,16 +1116,33 @@ export function renderConvList() {
 
     delBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (state.busy) return;
       const titleToDel = c.title || t('sidebar.newChatTitle') || '此对话';
-      if (!window.confirm(t('sidebar.deleteConfirm', { title: titleToDel }))) return;
+      const streaming = isConvBusy(c.id);
+      const confirmKey = streaming ? 'sidebar.deleteStreamingConfirm' : 'sidebar.deleteConfirm';
+      if (!window.confirm(t(confirmKey, { title: titleToDel }))) return;
+      if (streaming) {
+        abortSession(c.id, { markDeleted: true });
+      }
+      state.drafts.delete(c.id);
+      state.unreadDoneIds.delete(c.id);
       ZenMuxDB.deleteConversation(c.id).then(() => {
         state.conversations = state.conversations.filter((x) => x.id !== c.id);
         if (state.currentId === c.id) {
           state.currentId = state.conversations.length ? state.conversations[0].id : null;
           state.currentConv = state.conversations.length ? state.conversations[0] : null;
-          if (state.currentId) localStorage.setItem(LS.cur, state.currentId);
-          else localStorage.removeItem(LS.cur);
+          if (state.currentId) {
+            localStorage.setItem(LS.cur, state.currentId);
+            if (el.input) {
+              el.input.value = state.drafts.get(state.currentId) || '';
+              autoGrow();
+            }
+          } else {
+            localStorage.removeItem(LS.cur);
+            if (el.input) {
+              el.input.value = '';
+              autoGrow();
+            }
+          }
         }
         if (!state.conversations.length) {
           createNewConversation();
@@ -1082,16 +1158,13 @@ export function renderConvList() {
 
     actions.appendChild(editBtn);
     actions.appendChild(delBtn);
+    if (statusDot) row.appendChild(statusDot);
     row.appendChild(txt);
     row.appendChild(actions);
 
     row.addEventListener('click', () => {
-      if (state.busy || state.currentId === c.id || isEditing) return;
-      state.currentId = c.id;
-      state.currentConv = c;
-      localStorage.setItem(LS.cur, c.id);
-      renderConvList();
-      renderThread();
+      if (state.currentId === c.id || isEditing) return;
+      switchConversation(c);
       if (isMobileScreen()) closeSidebar();
     });
     el.convList.appendChild(row);
@@ -1099,6 +1172,8 @@ export function renderConvList() {
 }
 
 export function createNewConversation() {
+  saveCurrentDraft();
+  if (state.currentId) detachSessionDom(state.currentId);
   const c = {
     id: uid(),
     title: t('sidebar.newChatTitle') || '新对话',
@@ -1111,8 +1186,13 @@ export function createNewConversation() {
     state.currentId = c.id;
     state.currentConv = c;
     localStorage.setItem(LS.cur, c.id);
+    if (el.input) {
+      el.input.value = '';
+      autoGrow();
+    }
     renderConvList();
     renderThread();
+    syncSend();
     return c;
   });
 }
@@ -1140,7 +1220,7 @@ export function loadAllConversations() {
 
 export function regenerateFrom(asstIndex) {
   const c = state.currentConv;
-  if (!c || !c.messages || state.busy) return;
+  if (!c || !c.messages || isConvBusy(c.id)) return;
 
   let userIndex = asstIndex - 1;
   while (userIndex >= 0 && c.messages[userIndex].role !== 'user') {
@@ -1154,8 +1234,9 @@ export function regenerateFrom(asstIndex) {
   const userMsg = c.messages[userIndex];
   c.messages = c.messages.slice(0, userIndex + 1);
   ZenMuxDB.putConversation(c).then(() => {
-    renderThread();
+    if (state.currentId === c.id) renderThread();
     executeAssistantStream(userMsg, {
+      conversation: c,
       onUpdateConvList: renderConvList,
       onRegenerate: regenerateFrom,
       onSyncSend: syncSend,
@@ -1166,10 +1247,12 @@ export function regenerateFrom(asstIndex) {
 export function renderThread() {
   const c = state.currentConv;
   if (!el.threadInner) return;
+  if (state.currentId) detachSessionDom(state.currentId);
   import('./share.js').then(({ exitThreadShareMode }) => exitThreadShareMode()).catch(() => {});
   el.threadInner.innerHTML = '';
 
-  if (!c || !c.messages || !c.messages.length) {
+  const hasActive = Boolean(c && isConvBusy(c.id));
+  if ((!c || !c.messages || !c.messages.length) && !hasActive) {
     const empty = document.createElement('div');
     empty.className = 'empty';
     const emptyHint = state.model ? t('chat.emptyWithModel') : t('chat.emptyNoModel');
@@ -1186,19 +1269,24 @@ export function renderThread() {
     return;
   }
 
-  c.messages.forEach((m, idx) => {
-    const imgMeta = m.type === 'image' ? {
-      imageId: m.imageId,
-      revisedPrompt: m.revisedPrompt,
-      size: m.size,
-      quality: m.quality,
-      url: m.url,
-    } : null;
+  if (c && Array.isArray(c.messages)) {
+    c.messages.forEach((m, idx) => {
+      const imgMeta = m.type === 'image' ? {
+        imageId: m.imageId,
+        revisedPrompt: m.revisedPrompt,
+        size: m.size,
+        quality: m.quality,
+        url: m.url,
+      } : null;
 
-    el.threadInner.appendChild(
-      bubble(m.role, m.content, m.images, m.reasoning, m.files, m.displayContent, m.sources, m.usage, m.model, idx, regenerateFrom, imgMeta)
-    );
-  });
+      el.threadInner.appendChild(
+        bubble(m.role, m.content, m.images, m.reasoning, m.files, m.displayContent, m.sources, m.usage, m.model, idx, regenerateFrom, imgMeta)
+      );
+    });
+  }
+  if (hasActive) {
+    mountActiveSession(c.id);
+  }
   updateSidebarFooter();
   if (el.thread) el.thread.scrollTop = el.thread.scrollHeight;
 }
@@ -1206,7 +1294,7 @@ export function renderThread() {
 export function send() {
   const text = (el.input ? el.input.value : '').trim();
   const atts = state.pendingAttachments.slice();
-  if ((!text && !atts.length) || state.busy) return;
+  if ((!text && !atts.length) || isCurrentConvBusy()) return;
   if (!state.model) {
     toast(t('chat.selectModelFirst') || '请先选择模型', 'info');
     if (el.modelPickerBtn) {
@@ -1233,6 +1321,7 @@ export function send() {
   const first = c.messages.length === 0;
 
   if (el.input) el.input.value = '';
+  state.drafts.delete(c.id);
   state.pendingAttachments = [];
   renderAttachments();
   autoGrow();
@@ -1283,12 +1372,14 @@ export function send() {
 
   if (hasImageGen(meta)) {
     executeImageGeneration(userMsg, {
+      conversation: c,
       onUpdateConvList: renderConvList,
       onRegenerate: regenerateFrom,
       onSyncSend: syncSend,
     });
   } else {
     executeAssistantStream(userMsg, {
+      conversation: c,
       onUpdateConvList: renderConvList,
       onRegenerate: regenerateFrom,
       onSyncSend: syncSend,
@@ -1383,13 +1474,7 @@ export async function importConversationFromJson(rawJson) {
     if (!state.conversations.some((c) => c.id === newConv.id)) {
       state.conversations.unshift(newConv);
     }
-    state.currentId = newConv.id;
-    state.currentConv = newConv;
-    localStorage.setItem(LS.cur, newConv.id);
-
-    renderConvList();
-    renderThread();
-    syncSend();
+    switchConversation(newConv);
 
     toast(t('share.importSuccess') || '会话已成功导入', 'success');
   } catch (err) {
@@ -1468,7 +1553,7 @@ export async function submitGate() {
 /* ---------- Global Event Listeners Registration ---------- */
 function initEventListeners() {
   if (el.input) {
-    el.input.addEventListener('input', () => { autoGrow(); syncSend(); });
+    el.input.addEventListener('input', () => { saveCurrentDraft(); autoGrow(); syncSend(); });
     el.input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
@@ -1479,7 +1564,16 @@ function initEventListeners() {
 
   if (el.send) el.send.addEventListener('click', send);
   if (el.stop) el.stop.addEventListener('click', () => {
-    if (state.controller) state.controller.abort();
+    abortSession(state.currentId);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      flushActiveSessionsToDB();
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    flushActiveSessionsToDB();
   });
 
   if (el.thread) {
@@ -1498,7 +1592,6 @@ function initEventListeners() {
 
   if (el.sidebarBackdrop) el.sidebarBackdrop.addEventListener('click', closeSidebar);
   if (el.newChat) el.newChat.addEventListener('click', () => {
-    if (state.busy) return;
     createNewConversation();
     if (isMobileScreen()) closeSidebar();
   });
@@ -1506,6 +1599,9 @@ function initEventListeners() {
 
   if (el.logout) {
     el.logout.addEventListener('click', () => {
+      abortAllSessions();
+      state.drafts.clear();
+      state.unreadDoneIds.clear();
       localStorage.removeItem(LS.token);
       localStorage.removeItem(LS.gated);
       state.token = '';

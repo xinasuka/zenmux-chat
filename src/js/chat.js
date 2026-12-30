@@ -1,4 +1,4 @@
-import { el, state, uid, esc, hasReasoning } from './state.js';
+import { el, state, isConvBusy, uid, esc, hasReasoning } from './state.js';
 import { ZenMuxDB } from './db.js';
 import { PluginRegistry } from './plugins.js';
 import { MemoryStore } from './memory.js';
@@ -146,25 +146,225 @@ export function pump(res, onChunk) {
   });
 }
 
-export async function executeAssistantStream(userMsg, options = {}) {
-  const c = state.currentConv;
-  if (!c) return;
+function isSessionVisible(session) {
+  return Boolean(session && !session.deleted && state.currentId === session.convId);
+}
 
-  const meta = state.modelMeta[state.model];
-  const asstIndex = c.messages.length;
-  const col = appendBubble('assistant', null, asstIndex); // Returns .body container element
+function isBodyConnected(node) {
+  return Boolean(node && node.isConnected !== false);
+}
+
+export function renderSessionBody(session, isFinal = false) {
+  const col = session && session.mountedBodyEl;
+  if (!session || !isSessionVisible(session) || !isBodyConnected(col)) return;
+
+  col.innerHTML = '';
+
+  // 1. Thinking Process
+  if (session.reasonAcc && session.reasonAcc.trim()) {
+    const rDetails = document.createElement('details');
+    rDetails.className = 'reasoning';
+    rDetails.open = true;
+    rDetails.innerHTML = `<summary><span class="reasoning-sparkle">✦</span> <span>${t('chat.thinkingProcess')}</span></summary><div class="reasoning-body">${renderMd(session.reasonAcc)}</div>`;
+    col.appendChild(rDetails);
+  }
+
+  // 2. Active Tool Execution Progress
+  if (session.isSearching) {
+    const searchBox = document.createElement('div');
+    searchBox.className = 'search-status';
+    searchBox.innerHTML = `<span class="search-spinner"></span> ${esc(session.searchStatusText)}`;
+    col.appendChild(searchBox);
+  }
+
+  // 3. Reference Sources Drawer
+  if (session.activeSources && session.activeSources.length) {
+    const srcElement = createSourcesElement(session.activeSources);
+    if (srcElement) col.appendChild(srcElement);
+  }
+
+  // 4. Markdown Response
+  if (session.acc || !isFinal) {
+    const textNode = document.createElement('div');
+    textNode.className = 'msg-text';
+    textNode.innerHTML = renderMd(session.acc) + (isFinal ? '' : '<span class="caret"></span>');
+    col.appendChild(textNode);
+  }
+}
+
+function scheduleSessionRender(session, isFinal = false) {
+  if (!session || !isSessionVisible(session) || !isBodyConnected(session.mountedBodyEl)) return;
 
   const toBottom = () => { if (el.thread) el.thread.scrollTop = el.thread.scrollHeight; };
   const nearBottom = () => el.thread ? (el.thread.scrollHeight - el.thread.scrollTop - el.thread.clientHeight < 120) : true;
-  toBottom();
 
-  state.busy = true;
-  if (el.send) el.send.style.display = 'none';
-  if (el.stop) el.stop.style.display = 'flex';
-  state.controller = new AbortController();
+  if (isFinal) {
+    if (session.rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(session.rafId);
+    }
+    session.rafId = null;
+    const stick = nearBottom();
+    renderSessionBody(session, true);
+    if (stick) toBottom();
+    return;
+  }
+
+  if (typeof requestAnimationFrame !== 'function') {
+    const stick = nearBottom();
+    renderSessionBody(session, false);
+    if (stick) toBottom();
+    return;
+  }
+
+  if (session.rafId !== null) return;
+  session.rafId = requestAnimationFrame(() => {
+    session.rafId = null;
+    if (!isSessionVisible(session) || !isBodyConnected(session.mountedBodyEl)) return;
+    const stick = nearBottom();
+    renderSessionBody(session, false);
+    if (stick) toBottom();
+  });
+}
+
+export function detachSessionDom(convId) {
+  const session = convId ? state.activeSessions.get(convId) : null;
+  if (!session) return;
+  if (session.rafId !== null && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(session.rafId);
+  }
+  session.rafId = null;
+  session.mountedBodyEl = null;
+  session.mountedSkeletonEl = null;
+}
+
+export function mountActiveSession(convId) {
+  const session = convId ? state.activeSessions.get(convId) : null;
+  if (!session || session.deleted || state.currentId !== convId) return false;
+
+  const col = appendBubble('assistant', null, session.conversation.messages.length);
+  if (!col) return false;
+  session.mountedBodyEl = col;
+
+  if (session.kind === 'chat') {
+    renderSessionBody(session, false);
+  } else if (session.kind === 'image') {
+    const skeletonCard = createImageCard({ loading: true });
+    if (session.imageElapsed > 0) {
+      const tipEl = skeletonCard.querySelector('.img-card-skeleton-text') || skeletonCard.querySelector('.image-card-tip');
+      if (tipEl) {
+        tipEl.textContent = t('chat.imageRenderingProgress', { elapsed: session.imageElapsed });
+      }
+    }
+    col.appendChild(skeletonCard);
+    session.mountedSkeletonEl = skeletonCard;
+  }
+
+  if (el.thread) el.thread.scrollTop = el.thread.scrollHeight;
+  return true;
+}
+
+export function abortSession(convId, { markDeleted = false } = {}) {
+  const session = convId ? state.activeSessions.get(convId) : null;
+  if (!session) return false;
+  if (markDeleted) {
+    session.deleted = true;
+    detachSessionDom(convId);
+    state.activeSessions.delete(convId);
+  }
+  try {
+    session.controller.abort();
+  } catch (_) {}
+  return true;
+}
+
+export function abortAllSessions() {
+  for (const id of Array.from(state.activeSessions.keys())) {
+    abortSession(id);
+  }
+}
+
+export function flushActiveSessionsToDB() {
+  const promises = [];
+  for (const session of state.activeSessions.values()) {
+    if (session.deleted || session.kind !== 'chat') continue;
+    if (!session.acc && !session.reasonAcc) continue;
+
+    const draftMsg = {
+      id: session.draftMsgId,
+      role: 'assistant',
+      content: session.acc,
+      reasoning: session.reasonAcc || undefined,
+      sources: (session.activeSources && session.activeSources.length) ? session.activeSources.slice() : undefined,
+      usage: session.capturedUsage || undefined,
+      model: session.config.model || undefined,
+      partial: true,
+      createdAt: session.startedAt,
+    };
+    const snapshotConv = {
+      ...session.conversation,
+      messages: session.conversation.messages.concat([draftMsg]),
+      updatedAt: Date.now(),
+    };
+    promises.push(ZenMuxDB.putConversation(snapshotConv).catch(() => {}));
+  }
+  return Promise.all(promises);
+}
+
+export async function executeAssistantStream(userMsg, options = {}) {
+  const c = options.conversation || state.currentConv;
+  if (!c || isConvBusy(c.id)) return;
+
+  const config = {
+    model: state.model,
+    meta: state.modelMeta[state.model],
+    effort: state.effort,
+    ctxN: state.ctxN,
+    toolMaxTurns: (typeof state.toolMaxTurns === 'number') ? state.toolMaxTurns : 20,
+    instructions: state.instructions,
+    instructionsEnabled: state.instructionsEnabled,
+    memoryEnabled: state.memoryEnabled,
+    lang: state.lang,
+    token: state.token,
+  };
+
+  const session = {
+    convId: c.id,
+    conversation: c,
+    kind: 'chat',
+    controller: new AbortController(),
+    draftMsgId: uid(),
+    deleted: false,
+    startedAt: Date.now(),
+    config,
+    acc: '',
+    reasonAcc: '',
+    activeSources: [],
+    isSearching: false,
+    searchStatusText: '',
+    capturedUsage: null,
+    imageElapsed: 0,
+    mountedBodyEl: null,
+    mountedSkeletonEl: null,
+    rafId: null,
+  };
+
+  state.activeSessions.set(c.id, session);
+  state.unreadDoneIds.delete(c.id);
+
+  if (state.currentId === c.id) {
+    mountActiveSession(c.id);
+  }
+  if (typeof options.onUpdateConvList === 'function') options.onUpdateConvList();
+  if (typeof options.onSyncSend === 'function') options.onSyncSend();
+
+  const toBottomIfVisible = () => {
+    if (isSessionVisible(session) && el.thread) {
+      el.thread.scrollTop = el.thread.scrollHeight;
+    }
+  };
 
   const hist = c.messages.filter((m) => m.content || (m.images && m.images.length));
-  const sliced = (state.ctxN > 0 ? hist.slice(-state.ctxN) : hist);
+  const sliced = (config.ctxN > 0 ? hist.slice(-config.ctxN) : hist);
 
   const history = sliced.map((m) => {
     if (m.role === 'user' && m.images && m.images.length) {
@@ -172,7 +372,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
       if (m.content && m.content.trim()) {
         parts.push({ type: 'text', text: m.content });
       } else {
-        parts.push({ type: 'text', text: state.lang === 'en' ? 'Please analyze the uploaded content.' : '请分析上述内容' });
+        parts.push({ type: 'text', text: config.lang === 'en' ? 'Please analyze the uploaded content.' : '请分析上述内容' });
       }
       m.images.forEach((img) => {
         parts.push({
@@ -185,7 +385,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
     return { role: m.role, content: m.content || '' };
   });
 
-  const canReason = hasReasoning(meta || { id: state.model });
+  const canReason = hasReasoning(config.meta || { id: config.model });
 
   function buildPayload(msgs, allowTools) {
     const systemParts = [];
@@ -193,10 +393,10 @@ export async function executeAssistantStream(userMsg, options = {}) {
     if (temporalAnchor) {
       systemParts.push(temporalAnchor);
     }
-    if (state.instructions && state.instructions.trim() && state.instructionsEnabled) {
-      systemParts.push(state.instructions.trim());
+    if (config.instructions && config.instructions.trim() && config.instructionsEnabled) {
+      systemParts.push(config.instructions.trim());
     }
-    if (state.memoryEnabled !== false) {
+    if (config.memoryEnabled !== false) {
       const memoryBlock = MemoryStore.compileSystemPrompt();
       if (memoryBlock) {
         systemParts.push(memoryBlock);
@@ -216,15 +416,15 @@ export async function executeAssistantStream(userMsg, options = {}) {
       }
     }
 
-    const p = { model: state.model, messages: finalMsgs };
-    if (canReason && state.effort) {
-      if (state.effort === 'off') p.reasoning = { enabled: false };
-      else p.reasoning_effort = state.effort;
+    const p = { model: config.model, messages: finalMsgs };
+    if (canReason && config.effort) {
+      if (config.effort === 'off') p.reasoning = { enabled: false };
+      else p.reasoning_effort = config.effort;
     }
     if (allowTools) {
       const activePlugins = PluginRegistry.getActivePlugins();
       const tools = activePlugins.map((pl) => pl.toolSchema);
-      if (state.memoryEnabled) {
+      if (config.memoryEnabled) {
         tools.push(MemoryStore.getToolSchema());
       }
       if (tools.length) {
@@ -234,54 +434,12 @@ export async function executeAssistantStream(userMsg, options = {}) {
     return p;
   }
 
-  let acc = '';
-  let reasonAcc = '';
-  let activeSources = [];
-  let isSearching = false;
-  let searchStatusText = '';
-  let capturedUsage = null;
-
-  function renderLiveUI(isFinal) {
-    col.innerHTML = '';
-
-    // 1. 思考过程 (Thinking Process)
-    if (reasonAcc && reasonAcc.trim()) {
-      const rDetails = document.createElement('details');
-      rDetails.className = 'reasoning';
-      rDetails.open = true;
-      rDetails.innerHTML = `<summary><span class="reasoning-sparkle">✦</span> <span>${t('chat.thinkingProcess')}</span></summary><div class="reasoning-body">${renderMd(reasonAcc)}</div>`;
-      col.appendChild(rDetails);
-    }
-
-    // 2. 实时插件调用状态动画 (Active Tool Execution Progress)
-    if (isSearching) {
-      const searchBox = document.createElement('div');
-      searchBox.className = 'search-status';
-      searchBox.innerHTML = `<span class="search-spinner"></span> ${esc(searchStatusText)}`;
-      col.appendChild(searchBox);
-    }
-
-    // 3. 参考来源卡片 (Reference Sources Drawer)
-    if (activeSources && activeSources.length) {
-      const srcElement = createSourcesElement(activeSources);
-      if (srcElement) col.appendChild(srcElement);
-    }
-
-    // 4. 正文回复 (Markdown Response)
-    if (acc || !isFinal) {
-      const textNode = document.createElement('div');
-      textNode.className = 'msg-text';
-      textNode.innerHTML = renderMd(acc) + (isFinal ? '' : '<span class="caret"></span>');
-      col.appendChild(textNode);
-    }
-  }
-
   function runStream(payload) {
     return fetch('/api/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Access-Token': state.token },
+      headers: { 'Content-Type': 'application/json', 'X-Access-Token': config.token },
       body: JSON.stringify(payload),
-      signal: state.controller.signal,
+      signal: session.controller.signal,
     })
       .then((res) => {
         if (!res.ok) {
@@ -292,43 +450,39 @@ export async function executeAssistantStream(userMsg, options = {}) {
         if (!res.body) throw new Error(t('errors.noStreamBody'));
 
         return pump(res, (cDelta, rDelta, done, lastUsage) => {
-          if (rDelta) reasonAcc += rDelta;
-          if (cDelta) acc += cDelta;
-          if (lastUsage) capturedUsage = lastUsage;
-          if (nearBottom()) toBottom();
-          renderLiveUI(done);
-          if (!done && nearBottom()) toBottom();
+          if (session.deleted) return;
+          if (rDelta) session.reasonAcc += rDelta;
+          if (cDelta) session.acc += cDelta;
+          if (lastUsage) session.capturedUsage = lastUsage;
+          scheduleSessionRender(session, done);
         });
       });
   }
-
-  // 初始渲染光标
-  renderLiveUI(false);
 
   let currentHistory = history;
 
   try {
     let toolTurns = 0;
-    const maxTurns = (typeof state.toolMaxTurns === 'number') ? state.toolMaxTurns : 20;
+    const maxTurns = config.toolMaxTurns;
     let lastCallSignature = '';
     let duplicateCallCount = 0;
     let isTerminatedEarly = false;
 
     while (true) {
+      if (session.deleted) return;
       if (maxTurns > 0 && toolTurns >= maxTurns) {
-        toast(state.lang === 'en' ? `Tool invocation limit reached (${maxTurns} turns), synthesizing final answer.` : `单轮工具调用已达上限 (${maxTurns} 次)，已自动停止调度并综合生成回答`, 'info');
+        toast(config.lang === 'en' ? `Tool invocation limit reached (${maxTurns} turns), synthesizing final answer.` : `单轮工具调用已达上限 (${maxTurns} 次)，已自动停止调度并综合生成回答`, 'info');
         isTerminatedEarly = true;
         break;
       }
-      // 在所有连续轮次中始终保留当前激活插件的 tools 定义
       const payload = buildPayload(currentHistory, true);
       const streamResult = await runStream(payload);
+      if (session.deleted) return;
 
       const toolCalls = streamResult && streamResult.toolCalls;
       const activeCall = (toolCalls && toolCalls.length) ? toolCalls[0] : null;
 
       if (!activeCall || !activeCall.function) {
-        // 模型已完成所有工具调用决策并生成最终回复
         break;
       }
 
@@ -340,13 +494,11 @@ export async function executeAssistantStream(userMsg, options = {}) {
         fnArgs = {};
       }
 
-      // 循环死锁检测 (Canonical Loop Detection / Repetitive Thrashing Guard)
       const currentSignature = getToolCallFingerprint(fnName, fnArgs);
       if (currentSignature === lastCallSignature) {
         duplicateCallCount++;
-        // 允许最多 2 次合理重试（应对瞬态网络超时或接口限流），连续第 4 次调用同一工具且参数一致时判定为死循环
         if (duplicateCallCount >= 3) {
-          toast(state.lang === 'en' ? `Repetitive tool calls detected for [${fnName}], terminating to generate final response.` : `检测到工具【${fnName}】连续重复尝试超过上限，已自动终止并综合生成回答`, 'info');
+          toast(config.lang === 'en' ? `Repetitive tool calls detected for [${fnName}], terminating to generate final response.` : `检测到工具【${fnName}】连续重复尝试超过上限，已自动终止并综合生成回答`, 'info');
           isTerminatedEarly = true;
           break;
         }
@@ -357,10 +509,9 @@ export async function executeAssistantStream(userMsg, options = {}) {
 
       toolTurns++;
 
-      // 若模型在触发工具调用前输出了前置思考/正文，无损并入思考过程流
-      if (acc && acc.trim()) {
-        reasonAcc = (reasonAcc ? reasonAcc + '\n\n' : '') + acc.trim();
-        acc = '';
+      if (session.acc && session.acc.trim()) {
+        session.reasonAcc = (session.reasonAcc ? session.reasonAcc + '\n\n' : '') + session.acc.trim();
+        session.acc = '';
       }
 
       const toolCallId = activeCall.id || ('call_' + uid());
@@ -368,34 +519,33 @@ export async function executeAssistantStream(userMsg, options = {}) {
 
       const plugin = PluginRegistry.getByToolName(fnName);
       if (plugin) {
-        isSearching = true;
+        session.isSearching = true;
         const pName = PluginRegistry.getPluginName(plugin);
-        searchStatusText = state.lang === 'en' ? `Invoking [${pName}] tool...` : `正在调用【${pName}】插件…`;
-        renderLiveUI(false);
-        toBottom();
+        session.searchStatusText = config.lang === 'en' ? `Invoking [${pName}] tool...` : `正在调用【${pName}】插件…`;
+        scheduleSessionRender(session, false);
+        toBottomIfVisible();
 
         let pluginResult = null;
         try {
-          pluginResult = await plugin.execute(fnArgs, state.token);
+          pluginResult = await plugin.execute(fnArgs, config.token);
         } catch (err) {
-          toast(state.lang === 'en' ? `Plugin [${pName}] notice: ${err.message || 'Execution failed'}` : `插件【${pName}】提示: ${err.message || '调用失败'}`, 'info');
+          toast(config.lang === 'en' ? `Plugin [${pName}] notice: ${err.message || 'Execution failed'}` : `插件【${pName}】提示: ${err.message || '调用失败'}`, 'info');
           pluginResult = { error: err.message };
         }
+        if (session.deleted) return;
 
-        isSearching = false;
+        session.isSearching = false;
 
-        // 格式化并并入思考过程时间线标记
         if (typeof plugin.formatCoTMarker === 'function') {
           const cotMarker = plugin.formatCoTMarker(fnArgs, pluginResult);
-          if (cotMarker) reasonAcc += cotMarker;
+          if (cotMarker) session.reasonAcc += cotMarker;
         }
 
-        // 提取并聚合参考来源
         if (typeof plugin.getSources === 'function') {
           const sources = plugin.getSources(pluginResult) || [];
           sources.forEach((s) => {
-            if (s && s.url && !activeSources.some((existing) => existing.url === s.url)) {
-              activeSources.push(s);
+            if (s && s.url && !session.activeSources.some((existing) => existing.url === s.url)) {
+              session.activeSources.push(s);
             }
           });
         }
@@ -426,48 +576,41 @@ export async function executeAssistantStream(userMsg, options = {}) {
       };
 
       currentHistory = currentHistory.concat([asstToolMsg, toolResultMsg]);
-      acc = '';
+      session.acc = '';
     }
 
-    // 强制收尾综合调用 (Forced Final Synthesis Pass):
-    // 若工具调用被上限截断或死循环熔断，且模型尚未给出最终回答，
-    // 立即剥离所有 tools 定义重新发起收尾请求，迫使模型基于已收集的多轮工具观察输出综合结论。
-    if (!acc && isTerminatedEarly) {
-      searchStatusText = state.lang === 'en' ? 'Synthesizing final response from gathered information...' : '正在根据收集到的全部信息撰写最终回答…';
-      isSearching = true;
-      renderLiveUI(false);
-      toBottom();
+    if (!session.acc && isTerminatedEarly) {
+      session.searchStatusText = config.lang === 'en' ? 'Synthesizing final response from gathered information...' : '正在根据收集到的全部信息撰写最终回答…';
+      session.isSearching = true;
+      scheduleSessionRender(session, false);
+      toBottomIfVisible();
 
       const finalPayload = buildPayload(currentHistory, false);
-      isSearching = false;
+      session.isSearching = false;
       await runStream(finalPayload);
+      if (session.deleted) return;
     }
 
-    renderLiveUI(true);
-    if (acc || reasonAcc) {
+    if (session.deleted) return;
+    scheduleSessionRender(session, true);
+    if (session.acc || session.reasonAcc) {
       const asstMsg = {
-        id: uid(),
+        id: session.draftMsgId,
         role: 'assistant',
-        content: acc,
-        reasoning: reasonAcc || undefined,
-        sources: (activeSources && activeSources.length) ? activeSources : undefined,
-        usage: capturedUsage || undefined,
-        model: state.model || undefined,
+        content: session.acc,
+        reasoning: session.reasonAcc || undefined,
+        sources: (session.activeSources && session.activeSources.length) ? session.activeSources : undefined,
+        usage: session.capturedUsage || undefined,
+        model: config.model || undefined,
         createdAt: Date.now()
       };
       c.messages.push(asstMsg);
       c.updatedAt = Date.now();
       const finalIndex = c.messages.length - 1;
-      const wrap = col && (col.closest ? col.closest('.msg') : col.parentElement);
-      if (wrap) {
-        wrap.setAttribute('data-msg-index', String(finalIndex));
-      }
 
-      ZenMuxDB.putConversation(c).then(() => {
-        if (typeof options.onUpdateConvList === 'function') options.onUpdateConvList();
-      });
+      await ZenMuxDB.putConversation(c);
+      if (session.deleted) return;
 
-      // Asynchronously initiate dynamic LLM title synthesis using free text models
       if (!c.customTitle && !c.titleGenerated) {
         const firstUserMsg = c.messages.find((m) => m.role === 'user');
         const userPrompt = firstUserMsg ? (firstUserMsg.displayContent || firstUserMsg.content || '') : '';
@@ -475,88 +618,132 @@ export async function executeAssistantStream(userMsg, options = {}) {
           TitleExtractor.generateDynamicTitle({
             conversation: c,
             promptText: userPrompt,
-            responseText: acc,
+            responseText: session.acc,
             modelsList: state.rawModelList,
-            token: state.token,
+            token: config.token,
             onUpdate: options.onUpdateConvList
           });
         }
       }
 
-      const actionsBar = createActionsToolbar(asstMsg, finalIndex, options.onRegenerate);
-      col.appendChild(actionsBar);
-      updateSidebarFooter();
+      if (isSessionVisible(session) && isBodyConnected(session.mountedBodyEl)) {
+        const col = session.mountedBodyEl;
+        const wrap = col.closest ? col.closest('.msg') : col.parentElement;
+        if (wrap) wrap.setAttribute('data-msg-index', String(finalIndex));
+        const actionsBar = createActionsToolbar(asstMsg, finalIndex, options.onRegenerate);
+        col.appendChild(actionsBar);
+        updateSidebarFooter();
+        toBottomIfVisible();
+      } else {
+        state.unreadDoneIds.add(c.id);
+      }
     }
   } catch (e) {
-    isSearching = false;
-    renderLiveUI(true);
+    if (session.deleted) return;
+    session.isSearching = false;
+    scheduleSessionRender(session, true);
     if (e.name === 'AbortError') {
-      if (acc || reasonAcc) {
+      if (session.acc || session.reasonAcc) {
         const partialMsg = {
-          id: uid(),
+          id: session.draftMsgId,
           role: 'assistant',
-          content: acc,
-          reasoning: reasonAcc || undefined,
-          sources: (activeSources && activeSources.length) ? activeSources : undefined,
-          usage: capturedUsage || undefined,
-          model: state.model || undefined,
+          content: session.acc,
+          reasoning: session.reasonAcc || undefined,
+          sources: (session.activeSources && session.activeSources.length) ? session.activeSources : undefined,
+          usage: session.capturedUsage || undefined,
+          model: config.model || undefined,
           createdAt: Date.now()
         };
         c.messages.push(partialMsg);
         c.updatedAt = Date.now();
         const finalIndex = c.messages.length - 1;
-        const wrap = col && (col.closest ? col.closest('.msg') : col.parentElement);
-        if (wrap) {
-          wrap.setAttribute('data-msg-index', String(finalIndex));
+        await ZenMuxDB.putConversation(c);
+        if (!session.deleted && isSessionVisible(session) && isBodyConnected(session.mountedBodyEl)) {
+          const col = session.mountedBodyEl;
+          const wrap = col.closest ? col.closest('.msg') : col.parentElement;
+          if (wrap) wrap.setAttribute('data-msg-index', String(finalIndex));
+          const actionsBar = createActionsToolbar(partialMsg, finalIndex, options.onRegenerate);
+          col.appendChild(actionsBar);
+          updateSidebarFooter();
         }
-        ZenMuxDB.putConversation(c);
-        const actionsBar = createActionsToolbar(partialMsg, finalIndex, options.onRegenerate);
-        col.appendChild(actionsBar);
-        updateSidebarFooter();
       }
       return;
     }
-    toast(e.message || String(e), 'error');
-    const wrap = col && col.closest ? col.closest('.msg') : (col && col.parentNode);
-    if (!acc && !reasonAcc && wrap && wrap.parentNode) {
-      wrap.parentNode.removeChild(wrap);
+    const errText = e.message || String(e);
+    toast(isSessionVisible(session) ? errText : `[${c.title || 'Chat'}] ${errText}`, 'error');
+    if (isSessionVisible(session) && isBodyConnected(session.mountedBodyEl)) {
+      const col = session.mountedBodyEl;
+      const wrap = col.closest ? col.closest('.msg') : col.parentNode;
+      if (!session.acc && !session.reasonAcc && wrap && wrap.parentNode) {
+        wrap.parentNode.removeChild(wrap);
+      }
     }
   } finally {
-    state.busy = false;
-    state.controller = null;
-    if (el.stop) el.stop.style.display = 'none';
-    if (el.send) el.send.style.display = 'flex';
+    detachSessionDom(c.id);
+    if (state.activeSessions.get(c.id) === session) {
+      state.activeSessions.delete(c.id);
+    }
+    if (typeof options.onUpdateConvList === 'function') options.onUpdateConvList();
     if (typeof options.onSyncSend === 'function') options.onSyncSend();
-    toBottom();
+    toBottomIfVisible();
   }
 }
 
 export async function executeImageGeneration(userMsg, options = {}) {
-  const c = state.currentConv;
-  if (!c) return;
+  const c = options.conversation || state.currentConv;
+  if (!c || isConvBusy(c.id)) return;
 
-  state.busy = true;
-  if (el.send) el.send.disabled = true;
-  if (el.stop) el.stop.style.display = 'none';
+  const config = {
+    model: state.model,
+    imageSize: state.imageSize || 'auto',
+    imageQuality: state.imageQuality || 'auto',
+    imageBackground: state.imageBackground || 'auto',
+    token: state.token || '',
+  };
 
-  const asstIndex = c.messages.length;
-  const col = appendBubble('assistant', null, asstIndex);
-  const skeletonCard = createImageCard({ loading: true });
-  col.appendChild(skeletonCard);
+  const session = {
+    convId: c.id,
+    conversation: c,
+    kind: 'image',
+    controller: new AbortController(),
+    draftMsgId: uid(),
+    deleted: false,
+    startedAt: Date.now(),
+    config,
+    acc: '',
+    reasonAcc: '',
+    activeSources: [],
+    isSearching: false,
+    searchStatusText: '',
+    capturedUsage: null,
+    imageElapsed: 0,
+    mountedBodyEl: null,
+    mountedSkeletonEl: null,
+    rafId: null,
+  };
 
-  const toBottom = () => { if (el.thread) el.thread.scrollTop = el.thread.scrollHeight; };
-  toBottom();
+  state.activeSessions.set(c.id, session);
+  state.unreadDoneIds.delete(c.id);
 
-  const controller = new AbortController();
-  state.controller = controller;
+  if (state.currentId === c.id) {
+    mountActiveSession(c.id);
+  }
+  if (typeof options.onUpdateConvList === 'function') options.onUpdateConvList();
+  if (typeof options.onSyncSend === 'function') options.onSyncSend();
+
+  const toBottomIfVisible = () => {
+    if (isSessionVisible(session) && el.thread) {
+      el.thread.scrollTop = el.thread.scrollHeight;
+    }
+  };
 
   const prompt = userMsg.content;
   const payload = {
-    model: state.model,
+    model: config.model,
     prompt: prompt,
-    size: state.imageSize || 'auto',
-    quality: state.imageQuality || 'auto',
-    background: state.imageBackground || 'auto',
+    size: config.imageSize,
+    quality: config.imageQuality,
+    background: config.imageBackground,
     output_format: 'png',
     n: 1
   };
@@ -567,10 +754,10 @@ export async function executeImageGeneration(userMsg, options = {}) {
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'text/event-stream, application/json',
-        'X-Access-Token': state.token || ''
+        'X-Access-Token': config.token
       },
       body: JSON.stringify(payload),
-      signal: controller.signal
+      signal: session.controller.signal
     });
 
     if (!res.ok) {
@@ -589,7 +776,7 @@ export async function executeImageGeneration(userMsg, options = {}) {
 
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done || session.deleted) break;
         buffer += decoder.decode(value, { stream: true });
 
         const blocks = buffer.split('\n\n');
@@ -598,11 +785,13 @@ export async function executeImageGeneration(userMsg, options = {}) {
         for (const block of blocks) {
           if (!block.trim()) continue;
           if (block.startsWith(':')) {
-            // Heartbeat comment from edge gateway keep-alive
             const elapsed = Math.max(1, Math.round((Date.now() - startTime) / 1000));
-            const tipEl = skeletonCard.querySelector('.img-card-skeleton-text') || skeletonCard.querySelector('.image-card-tip');
-            if (tipEl) {
-              tipEl.textContent = t('chat.imageRenderingProgress', { elapsed });
+            session.imageElapsed = elapsed;
+            if (isSessionVisible(session) && isBodyConnected(session.mountedSkeletonEl)) {
+              const tipEl = session.mountedSkeletonEl.querySelector('.img-card-skeleton-text') || session.mountedSkeletonEl.querySelector('.image-card-tip');
+              if (tipEl) {
+                tipEl.textContent = t('chat.imageRenderingProgress', { elapsed });
+              }
             }
             continue;
           }
@@ -636,9 +825,10 @@ export async function executeImageGeneration(userMsg, options = {}) {
       data = await res.json();
     }
 
+    if (session.deleted) return;
+
     let item = data && data.data && data.data[0];
     if (!item && data && typeof data === 'object') {
-      // Defensive client fallback for direct multimodal responses
       if (Array.isArray(data.predictions) && data.predictions[0]) {
         const p = data.predictions[0];
         item = typeof p === 'string' ? { b64_json: p } : { b64_json: p.bytesBase64Encoded || p.imageBytes || p.b64_json, url: p.url };
@@ -683,21 +873,19 @@ export async function executeImageGeneration(userMsg, options = {}) {
     const imageId = 'img_' + uid();
     const revisedPrompt = item.revised_prompt || '';
 
-    // 1. Instantly save image record with remote URL to IndexedDB
     await ZenMuxDB.putImage(imageId, blob, {
       prompt,
       revisedPrompt,
-      model: state.model,
-      size: state.imageSize,
-      quality: state.imageQuality,
+      model: config.model,
+      size: config.imageSize,
+      quality: config.imageQuality,
       url: src && src.startsWith('http') ? src : '',
       createdAt: Date.now()
     }).catch(() => {});
 
-    // 2. Opportunistic background caching: if remote URL, retrieve binary stream via Anycast Edge Function to eliminate CORS
     if (!blob && src && src.startsWith('http')) {
       const streamUrl = `/api/image-stream?url=${encodeURIComponent(src)}`;
-      const tokenHeader = (state && state.token) ? { 'X-Access-Token': state.token } : {};
+      const tokenHeader = config.token ? { 'X-Access-Token': config.token } : {};
       fetch(streamUrl, { headers: tokenHeader })
         .then((r) => (r.ok ? r.blob() : null))
         .catch(() => fetch(src).then((r) => (r.ok ? r.blob() : null)).catch(() => null))
@@ -706,9 +894,9 @@ export async function executeImageGeneration(userMsg, options = {}) {
             ZenMuxDB.putImage(imageId, fetchedBlob, {
               prompt,
               revisedPrompt,
-              model: state.model,
-              size: state.imageSize,
-              quality: state.imageQuality,
+              model: config.model,
+              size: config.imageSize,
+              quality: config.imageQuality,
               url: src,
               createdAt: Date.now()
             }).catch(() => {});
@@ -717,55 +905,65 @@ export async function executeImageGeneration(userMsg, options = {}) {
         .catch(() => {});
     }
 
-    // Replace skeleton with real image card
-    const card = createImageCard({
-      src,
-      blob,
-      prompt,
-      revisedPrompt,
-      model: state.model,
-      size: state.imageSize,
-      quality: state.imageQuality
-    }, options.onRegenerate);
-    skeletonCard.replaceWith(card);
+    if (session.deleted) return;
 
-    // Save message to conversation
     const assistantMsg = {
-      id: uid(),
+      id: session.draftMsgId,
       role: 'assistant',
       type: 'image',
       imageId,
       url: src && src.startsWith('http') ? src : undefined,
       content: prompt,
       revisedPrompt,
-      model: state.model,
-      size: state.imageSize,
-      quality: state.imageQuality,
+      model: config.model,
+      size: config.imageSize,
+      quality: config.imageQuality,
       createdAt: Date.now()
     };
     c.messages.push(assistantMsg);
     c.updatedAt = Date.now();
     const finalIndex = c.messages.length - 1;
-    const wrap = col && (col.closest ? col.closest('.msg') : col.parentElement);
-    if (wrap) {
-      wrap.setAttribute('data-msg-index', String(finalIndex));
-    }
 
     await ZenMuxDB.putConversation(c);
-    if (typeof options.onUpdateConvList === 'function') options.onUpdateConvList();
+    if (session.deleted) return;
 
-  } catch (err) {
-    if (err.name === 'AbortError') {
-      skeletonCard.innerHTML = `<div class="msg-text" style="color:var(--fg-dim);padding:8px">${t('chat.imageCancelled')}</div>`;
+    if (isSessionVisible(session) && isBodyConnected(session.mountedSkeletonEl)) {
+      const card = createImageCard({
+        src,
+        blob,
+        prompt,
+        revisedPrompt,
+        model: config.model,
+        size: config.imageSize,
+        quality: config.imageQuality
+      }, options.onRegenerate);
+      session.mountedSkeletonEl.replaceWith(card);
+      const wrap = session.mountedBodyEl && (session.mountedBodyEl.closest ? session.mountedBodyEl.closest('.msg') : session.mountedBodyEl.parentElement);
+      if (wrap) wrap.setAttribute('data-msg-index', String(finalIndex));
     } else {
-      toast(err.message || String(err), 'error');
-      skeletonCard.innerHTML = `<div class="msg-text" style="color:var(--danger);padding:8px">${t('chat.imageFailed', { message: esc(err.message) })}</div>`;
+      state.unreadDoneIds.add(c.id);
+    }
+  } catch (err) {
+    if (session.deleted) return;
+    if (err.name === 'AbortError') {
+      if (isSessionVisible(session) && isBodyConnected(session.mountedSkeletonEl)) {
+        session.mountedSkeletonEl.innerHTML = `<div class="msg-text" style="color:var(--fg-dim);padding:8px">${t('chat.imageCancelled')}</div>`;
+      }
+    } else {
+      const errText = err.message || String(err);
+      toast(isSessionVisible(session) ? errText : `[${c.title || 'Image'}] ${errText}`, 'error');
+      if (isSessionVisible(session) && isBodyConnected(session.mountedSkeletonEl)) {
+        session.mountedSkeletonEl.innerHTML = `<div class="msg-text" style="color:var(--danger);padding:8px">${t('chat.imageFailed', { message: esc(errText) })}</div>`;
+      }
     }
   } finally {
-    state.busy = false;
-    state.controller = null;
+    detachSessionDom(c.id);
+    if (state.activeSessions.get(c.id) === session) {
+      state.activeSessions.delete(c.id);
+    }
+    if (typeof options.onUpdateConvList === 'function') options.onUpdateConvList();
     if (typeof options.onSyncSend === 'function') options.onSyncSend();
-    toBottom();
+    toBottomIfVisible();
   }
 }
 

@@ -1,7 +1,7 @@
 // js/ui.js
 // DOM component constructors: message bubbles, actions toolbar, web sources card, lightbox, toasts, and title sniffer.
 
-import { el, state, esc, formatSize, getHostname, calculateSessionTokens, hasImageGen, isFree, hasReasoning } from './state.js';
+import { el, state, isCurrentConvBusy, esc, formatSize, getHostname, calculateSessionTokens, hasImageGen, isFree, hasReasoning } from './state.js';
 import { renderMd, renderParts } from './markdown.js';
 import { createAudioPlayerDrawer, stopGlobalAudio } from './tts.js';
 import { ZenMuxDB } from './db.js';
@@ -276,7 +276,7 @@ export function createActionsToolbar(msg, msgIndex, onRegenerate) {
   regenBtn.title = t('chat.regenerateTooltip');
   regenBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg> ${t('chat.regenerate')}`;
   regenBtn.addEventListener('click', () => {
-    if (state.busy) {
+    if (isCurrentConvBusy()) {
       toast(t('chat.busyWaiting') || 'AI 正在回答中，请稍候…', 'info');
       return;
     }
@@ -723,6 +723,12 @@ export function bubble(role, content, images, reasoning, files, displayContent, 
       const fullMsg = (state.currentConv && state.currentConv.messages && typeof msgIndex === 'number')
         ? state.currentConv.messages[msgIndex]
         : { content, reasoning, usage, model };
+      if (fullMsg && fullMsg.partial) {
+        const notice = document.createElement('div');
+        notice.className = 'partial-notice';
+        notice.textContent = t('chat.partialSavedNotice');
+        col.appendChild(notice);
+      }
       const actionsBar = createActionsToolbar(fullMsg, msgIndex, onRegenerate);
       col.appendChild(actionsBar);
     }
