@@ -156,16 +156,16 @@
   #conv-list{flex:1;overflow-y:auto;padding:4px 8px 10px}
   .conv-section + .conv-section{margin-top:10px}
   .conv-section-header{
-    width:100%;display:flex;align-items:center;gap:5px;
-    background:transparent;border:0;color:var(--fg-faint);
-    padding:5px 8px;border-radius:7px;cursor:pointer;text-align:left;
-    font-size:11.5px;font-weight:600;letter-spacing:.2px;
+    width:100%;display:flex;align-items:center;gap:6px;
+    background:transparent;border:0;color:var(--fg-dim);
+    padding:6px 10px;border-radius:7px;cursor:pointer;text-align:left;
+    font-size:13px;font-weight:600;letter-spacing:.1px;
     transition:color .12s,background .12s;
   }
-  .conv-section-header:hover{color:var(--fg-dim);background:rgba(150,150,160,.08)}
+  .conv-section-header:hover{color:var(--fg);background:rgba(150,150,160,.08)}
   .conv-section-title{flex:0 0 auto}
   .conv-section-count{
-    font-size:10.5px;font-weight:500;color:var(--fg-faint);opacity:.75;
+    font-size:11.5px;font-weight:500;color:var(--fg-faint);opacity:.75;
     font-variant-numeric:tabular-nums;
   }
   .conv-section-chevron{
@@ -177,12 +177,14 @@
   .conv-section.is-collapsed .conv-section-items{display:none}
   .conv-btn.pin.is-pinned{color:var(--accent)}
   .conv{
-    padding:8px 10px;border-radius:9px;font-size:14px;color:var(--fg-dim);
+    position:relative;height:38px;padding:0 10px;border-radius:9px;
+    font-size:14px;line-height:1.35;color:var(--fg-dim);box-sizing:border-box;
     cursor:pointer;display:flex;align-items:center;gap:6px;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:36px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     transition:background .12s,color .12s;
   }
-  .conv:hover{background:var(--bg-elev);color:var(--fg)}
+  .conv:hover,
+  .conv:focus-within{background:var(--bg-elev);color:var(--fg)}
   .conv.active{background:var(--bg-elev);color:var(--fg);font-weight:500}
   .conv .txt{flex:1;overflow:hidden;text-overflow:ellipsis}
   .conv-status-dot{
@@ -217,24 +219,32 @@
   .conv-btn.del:hover{color:var(--danger);background:rgba(226,75,74,.15)}
   .conv-btn.conv-more-btn{display:none}
   .conv .actions{
-    display:none;align-items:center;gap:3px;flex:0 0 auto;
+    position:absolute;right:6px;top:50%;transform:translateY(-50%);
+    display:flex;align-items:center;gap:2px;
+    padding:2px 2px 2px 20px;border-radius:0 8px 8px 0;
+    background:linear-gradient(90deg, transparent 0%, var(--bg-elev) 18px, var(--bg-elev) 100%);
+    opacity:0;pointer-events:none;
+    transition:opacity .12s ease;
   }
   .conv:hover .actions,
-  .conv:focus-within .actions{display:flex}
+  .conv:focus-within .actions{opacity:1;pointer-events:auto}
   @media (max-width: 768px){
+    .conv{height:40px}
     .conv:hover .actions,
-    .conv:focus-within .actions{display:none}
+    .conv:focus-within .actions{display:none;opacity:0;pointer-events:none}
     .conv-btn.conv-more-btn{
       display:inline-flex;width:28px;height:28px;color:var(--fg-faint);flex:0 0 auto;
     }
     .conv .actions{
-      display:none;gap:4px;
+      position:static;top:auto;right:auto;transform:none;
+      display:none;gap:4px;padding:0;background:none;border-radius:0;
+      opacity:1;pointer-events:auto;
     }
     .conv.actions-open .conv-btn.conv-more-btn{
       display:none;
     }
     .conv.actions-open .actions{
-      display:flex;
+      display:flex;opacity:1;pointer-events:auto;
     }
     .conv.actions-open .conv-btn{
       width:28px;height:28px;
