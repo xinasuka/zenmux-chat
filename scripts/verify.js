@@ -195,10 +195,10 @@ await appMod.initApp();
 console.log('PASS [5/6]: esbuild (0 errors, 0 warnings) and initApp() boot smoke test passed.');
 
 // 6. Zero emojis in tracked markdown docs
-for (const doc of ['README.md', 'design/arch.md', 'AGENTS.md']) {
+for (const doc of ['README.md', 'design/arch.md', 'design/design.md', 'AGENTS.md']) {
   const txt = fs.readFileSync(path.join(rootDir, doc), 'utf8');
   assert.equal(/\p{Extended_Pictographic}/u.test(txt), false, `Emoji found in ${doc}`);
 }
-console.log('PASS [6/6]: Zero emojis verified across README.md, design/arch.md, and AGENTS.md.');
+console.log('PASS [6/6]: Zero emojis verified across README.md, design/arch.md, design/design.md, and AGENTS.md.');
 
 process.exit(0);

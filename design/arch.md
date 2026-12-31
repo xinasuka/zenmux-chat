@@ -113,9 +113,9 @@ The deployment and compute topology is partitioned into two complementary server
   - Tiered Upstream Fetch Timeouts: `EDGE_TIMEOUTS.long` (`300s` read/write, `30s` connect) and `EDGE_TIMEOUTS.short` (`30s` read/write, `15s` connect) are enforced uniformly via `upstreamFetch()` in `edge-functions/api/_auth.js` across all 25 edge-function files with zero bare `fetch()` calls.
 
 ### 3.2 Cloud Functions (`cloud-functions/`) & Agents Runtime (`agents/`)
-- **Cloud Functions (`cloud-functions/`)**: Node.js 22 serverless container runtime (`6 MB` request/response body ceiling, up to `120s` duration in [`edgeone.json`](file:///Users/mac/Github/zenmux-chat/edgeone.json)), dedicated to long-running diffusion image synthesis (`/api/images-worker`) shielded behind the `/api/images` Edge Gatekeeper.
+- **Cloud Functions (`cloud-functions/`)**: Node.js 22 serverless container runtime (`6 MB` request/response body ceiling, up to `120s` duration in [`edgeone.json`](../edgeone.json)), dedicated to long-running diffusion image synthesis (`/api/images-worker`) shielded behind the `/api/images` Edge Gatekeeper.
 - **Agents Runtime (`agents/` + `middleware.js`)**:
-  - **OpenAI-Compatible BYOK API Gateway (`agents/v1/chat/completions.js`)**: Runs in EdgeOne Makers' session-sticky Agents Runtime (`timeout: 1800`s / 30 min Free max per turn; `idleTimeout: 300`s in [`edgeone.json`](file:///Users/mac/Github/zenmux-chat/edgeone.json), platform-fixed at `300s` on EdgeOne Makers Free edition and configurable up to `1800s` on Pro/Business), exposing `POST /v1/chat/completions` verbatim (streaming SSE or JSON).
+  - **OpenAI-Compatible BYOK API Gateway (`agents/v1/chat/completions.js`)**: Runs in EdgeOne Makers' session-sticky Agents Runtime (`timeout: 1800`s / 30 min Free max per turn; `idleTimeout: 300`s in [`edgeone.json`](../edgeone.json), platform-fixed at `300s` on EdgeOne Makers Free edition and configurable up to `1800s` on Pro/Business), exposing `POST /v1/chat/completions` verbatim (streaming SSE or JSON).
   - **Edge Middleware (`middleware.js`)**: Intercepts `/v1/chat/completions` at the edge for fast `401` format rejection before container spin-up, and deterministically injects `Makers-Conversation-Id` (`api_<sha256(key).slice(0, 16)>`) so stateless OpenAI SDK/CLI clients reuse one warm container per API key.
   - **Out-of-Band Edge KV Auth**: Agents Runtime validates API keys via `POST /api/internal/verify-apikey` (`X-Internal-Secret`) with a 30s local cache against the isolated `apikey:<key>` / `apikeys:index` namespace in `ZENMUX_CHAT` KV, managed via `/api/admin/apikeys` in `admin.html`.
   - **OpenAI Model Catalog (`edge-functions/v1/models.js`)**: Serves `GET /v1/models` directly at the edge (`EDGE_TIMEOUTS.short`, in-process KV `verifyApiKeyValue`, zero Agents Runtime `GB-s` cost) so external BYOK clients auto-discover available chat models.
@@ -186,7 +186,7 @@ The deployment and compute topology is partitioned into two complementary server
 sequenceDiagram
     autonumber
     participant Opener as Snapshot Document (*.here.now)
-    participant Receiver as ZenChat Workspace (zenchat.cc.cd)
+    participant Receiver as ZenChat Workspace (zenchat.example.com)
 
     Opener->>Receiver: window.open(targetOrigin, '_blank')
     Note over Opener: Initiates 300ms Heartbeat Pulse

@@ -3,6 +3,7 @@
 node_modules/
 design/*
 !design/arch.md
+!design/design.md
 scratch/
 .vscode/
 dist/
