@@ -5,7 +5,6 @@
 import { CORS, json, upstreamFetch, verifyUserToken } from '../_auth.js';
 
 const FIRECRAWL_SCRAPE_ENDPOINT = 'https://api.firecrawl.dev/v2/scrape';
-const MAX_MARKDOWN_CHARS = 50000; // 50k 字符安全上限，保护模型上下文窗口
 
 export function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
@@ -75,13 +74,8 @@ export async function onRequestPost(context) {
     }
 
     const data = result.data || {};
-    let markdown = data.markdown || '';
+    const markdown = typeof data.markdown === 'string' ? data.markdown : '';
     const metadata = data.metadata || {};
-    const isTruncated = markdown.length > MAX_MARKDOWN_CHARS;
-
-    if (isTruncated) {
-      markdown = markdown.slice(0, MAX_MARKDOWN_CHARS) + '\n\n... (内容过长，已截取前 50,000 字符)';
-    }
 
     return json({
       success: true,
@@ -90,7 +84,7 @@ export async function onRequestPost(context) {
       description: metadata.description || metadata.ogDescription || '',
       markdown: markdown,
       length: markdown.length,
-      truncated: isTruncated,
+      truncated: false,
       statusCode: metadata.statusCode || 200,
     }, 200);
   } catch (fatalErr) {
