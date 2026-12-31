@@ -54,8 +54,24 @@
         </svg>
       </button>
     </div>
-    <header data-page-node-id="hBYLlvINt5pv0MiQJ1cPEN"><button class="btn" id="new-chat"
-        data-page-node-id="Lgi6x3df4rNO4bC6bK9tu7" data-i18n="sidebar.newChat">+ New Chat</button></header>
+    <nav id="sidebar-nav" class="sidebar-nav" aria-label="Workspace navigation">
+      <button class="sidebar-nav-btn" id="new-chat" type="button" data-page-node-id="Lgi6x3df4rNO4bC6bK9tu7">
+        <svg class="sidebar-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 20h9"></path>
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        </svg>
+        <span class="sidebar-nav-label" data-i18n="sidebar.newChat">New chat</span>
+      </button>
+      <button class="sidebar-nav-btn" id="plugins-btn" type="button" title="Extensions and Smart Tools" data-i18n-title="composer.pluginsTitle">
+        <svg class="sidebar-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+        </svg>
+        <span class="sidebar-nav-label" data-i18n="composer.pluginsText">Plugins</span>
+        <span id="plugins-badge" class="sidebar-nav-badge">2</span>
+      </button>
+    </nav>
     <div id="conv-list" data-page-node-id="oKl0Mao8kSXfpESlq6ujsD"></div>
     <footer data-page-node-id="Dt5fow2SxN0hBDUyfUP0iq"><span id="sidebar-footer-text" data-i18n="sidebar.localOnly">Chats stored locally in browser</span></footer>
     <div id="sidebar-resizer" class="sidebar-resizer" title="Drag to resize sidebar width, double-click to reset" data-i18n-title="sidebar.resizeTitle"></div>
@@ -148,41 +164,11 @@
       <div id="composer-attachments" class="attachments-tray"></div>
       <div id="composer" data-page-node-id="B7tnlXHiSbdyTHXDW3BH07">
         <input type="file" id="file-input" multiple style="display:none">
-        <div id="voice-hud-capsule" class="voice-hud-capsule" aria-live="polite">
-          <div class="hud-top-row">
-            <div class="hud-beacon-group">
-              <span class="hud-pulse-dot"></span>
-              <span id="hud-status-text" class="hud-status-text" data-i18n="composer.voiceRecording">Recording</span>
-            </div>
-            <div class="hud-timer-group">
-              <span id="hud-timer" class="hud-timer">00:00</span>
-              <span id="hud-countdown" class="hud-countdown" style="display:none;">60s</span>
-            </div>
-          </div>
-          <div id="hud-wave-visualizer" class="hud-wave-visualizer">
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-            <span class="hud-bar"></span>
-          </div>
-          <div class="hud-bottom-row">
-            <span id="hud-gesture-hint" class="hud-gesture-hint" data-i18n="composer.voiceSlideToCancel">▲ Slide up to cancel · Release to send</span>
-          </div>
+        <div id="composer-input-wrap" class="composer-input-wrap">
+          <textarea id="input" rows="1" placeholder="Ask ZenChat" data-i18n-placeholder="composer.inputPlaceholder"></textarea>
         </div>
-        <div id="composer-toolbar" class="composer-toolbar">
-          <button id="attach-btn" class="composer-icon-btn" title="Attach images or files (code, text, spreadsheets, PDF, etc.)" data-i18n-title="composer.attachTitle">
+        <div id="composer-actions" class="composer-actions">
+          <button id="attach-btn" class="composer-icon-btn" type="button" title="Attach images or files (code, text, spreadsheets, PDF, etc.)" data-i18n-title="composer.attachTitle">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
               stroke-linecap="round" stroke-linejoin="round">
               <path
@@ -190,77 +176,84 @@
               </path>
             </svg>
           </button>
-          <button id="plugins-btn" class="composer-pill-btn" title="Extensions and Smart Tools" data-i18n-title="composer.pluginsTitle">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-            </svg>
-            <span class="btn-text" data-i18n="composer.pluginsText">Plugins</span>
-            <span id="plugins-badge" class="plugin-count-badge">2</span>
-          </button>
-          <div id="chat-params-group" class="chat-params-group">
-            <select id="effort" class="mini-sel" title="Think Effort: Only applies to reasoning models" data-i18n-title="params.effortTitle" data-page-node-id="Keko3APNkL6UvQYoOD6iGH">
-              <option value="off" data-i18n="params.effortOff" data-page-node-id="cllAylE3b7XDBoJmiifFdJ">Think</option>
-              <option value="minimal" data-i18n="params.effortMinimal" data-page-node-id="Ljwk1WxkRVNeWwKlK83Sn9">Think Min</option>
-              <option value="low" data-i18n="params.effortLow" data-page-node-id="ctmvOc5ls1MSYrDkD4Deor">Think Low</option>
-              <option value="" data-i18n="params.effortDefault" data-page-node-id="qF9tqF0DJTIS6GdDDYouwN" selected>Think</option>
-              <option value="high" data-i18n="params.effortHigh" data-page-node-id="Z908yTzxkFHEHwByZulPkF">Think High</option>
-              <option value="xhigh" data-i18n="params.effortXhigh">Think Max</option>
-            </select>
-          </div>
-          <div id="image-params-group" class="image-params-group hide">
-            <select id="image-size" class="mini-sel" title="Image Size and Aspect Ratio" data-i18n-title="params.imageSizeTitle">
-              <option value="auto" data-i18n="params.imageSizeAuto">Size Auto</option>
-              <option value="1024x1024" data-i18n="params.imageSize1024">Size 1:1 Square (1K)</option>
-              <option value="1536x1024" data-i18n="params.imageSize1536x1024">Size 3:2 Landscape</option>
-              <option value="1024x1536" data-i18n="params.imageSize1024x1536">Size 2:3 Portrait</option>
-              <option value="2k" data-i18n="params.imageSize2k">Size 2K Ultra</option>
-            </select>
-            <select id="image-quality" class="mini-sel" title="Image Quality and Fidelity" data-i18n-title="params.imageQualityTitle">
-              <option value="auto" data-i18n="params.imageQualityAuto">Quality Auto</option>
-              <option value="high" data-i18n="params.imageQualityHigh">Quality High</option>
-              <option value="medium" data-i18n="params.imageQualityMedium">Quality Standard</option>
-              <option value="low" data-i18n="params.imageQualityLow">Quality Fast</option>
-            </select>
-            <select id="image-bg" class="mini-sel" title="Background Transparency" data-i18n-title="params.imageBgTitle">
-              <option value="auto" data-i18n="params.imageBgAuto">Background Default</option>
-              <option value="transparent" data-i18n="params.imageBgTransparent">Background Transparent (PNG)</option>
-              <option value="opaque" data-i18n="params.imageBgOpaque">Background Opaque</option>
-            </select>
-          </div>
-          <button id="voice-btn" class="composer-icon-btn" title="Voice input (click to speak, real-time speech-to-text)" data-i18n-title="composer.voiceTitle">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-              <line x1="12" y1="19" x2="12" y2="23"></line>
-              <line x1="8" y1="23" x2="16" y2="23"></line>
-            </svg>
-          </button>
-        </div>
-        <div id="composer-main-row" class="composer-main-row">
-          <textarea id="input" rows="1" placeholder="Ask ZenChat" data-i18n-placeholder="composer.inputPlaceholder"></textarea>
-          <div id="composer-voice-overlay" class="composer-voice-overlay" style="display:none;" role="button" tabindex="0" aria-live="polite" aria-label="Hold to Speak" data-i18n-aria="composer.voiceHoldToSpeak">
-            <div class="voice-overlay-resting">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="voice-bar-mic-icon">
+          <div class="composer-actions-right">
+            <div id="chat-params-group" class="chat-params-group">
+              <select id="effort" class="mini-sel" title="Think Effort: Only applies to reasoning models" data-i18n-title="params.effortTitle" data-page-node-id="Keko3APNkL6UvQYoOD6iGH">
+                <option value="off" data-i18n="params.effortOff" data-page-node-id="cllAylE3b7XDBoJmiifFdJ">Think</option>
+                <option value="minimal" data-i18n="params.effortMinimal" data-page-node-id="Ljwk1WxkRVNeWwKlK83Sn9">Think Min</option>
+                <option value="low" data-i18n="params.effortLow" data-page-node-id="ctmvOc5ls1MSYrDkD4Deor">Think Low</option>
+                <option value="" data-i18n="params.effortDefault" data-page-node-id="qF9tqF0DJTIS6GdDDYouwN" selected>Think</option>
+                <option value="high" data-i18n="params.effortHigh" data-page-node-id="Z908yTzxkFHEHwByZulPkF">Think High</option>
+                <option value="xhigh" data-i18n="params.effortXhigh">Think Max</option>
+              </select>
+            </div>
+            <div id="image-params-group" class="image-params-group hide">
+              <select id="image-size" class="mini-sel" title="Image Size and Aspect Ratio" data-i18n-title="params.imageSizeTitle">
+                <option value="auto" data-i18n="params.imageSizeAuto">Size Auto</option>
+                <option value="1024x1024" data-i18n="params.imageSize1024">Size 1:1 Square (1K)</option>
+                <option value="1536x1024" data-i18n="params.imageSize1536x1024">Size 3:2 Landscape</option>
+                <option value="1024x1536" data-i18n="params.imageSize1024x1536">Size 2:3 Portrait</option>
+                <option value="2k" data-i18n="params.imageSize2k">Size 2K Ultra</option>
+              </select>
+              <select id="image-quality" class="mini-sel" title="Image Quality and Fidelity" data-i18n-title="params.imageQualityTitle">
+                <option value="auto" data-i18n="params.imageQualityAuto">Quality Auto</option>
+                <option value="high" data-i18n="params.imageQualityHigh">Quality High</option>
+                <option value="medium" data-i18n="params.imageQualityMedium">Quality Standard</option>
+                <option value="low" data-i18n="params.imageQualityLow">Quality Fast</option>
+              </select>
+              <select id="image-bg" class="mini-sel" title="Background Transparency" data-i18n-title="params.imageBgTitle">
+                <option value="auto" data-i18n="params.imageBgAuto">Background Default</option>
+                <option value="transparent" data-i18n="params.imageBgTransparent">Background Transparent (PNG)</option>
+                <option value="opaque" data-i18n="params.imageBgOpaque">Background Opaque</option>
+              </select>
+            </div>
+            <button id="voice-btn" class="composer-icon-btn" type="button" title="Voice input (click to start recording)" data-i18n-title="composer.voiceTitle">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
                 <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
                 <line x1="12" y1="19" x2="12" y2="23"></line>
                 <line x1="8" y1="23" x2="16" y2="23"></line>
               </svg>
-              <span id="voice-bar-prompt" class="voice-bar-prompt" data-i18n="composer.voiceHoldToSpeak">Hold to Speak</span>
-            </div>
-            <div class="voice-overlay-active">
-              <span id="voice-overlay-status" class="voice-overlay-status" data-i18n="composer.voiceReleaseToSend">Release to Finish</span>
-            </div>
+            </button>
+            <button id="stop" type="button" title="Stop" data-i18n-title="composer.stopTitle" data-page-node-id="mPg8sygomFKpxexZkzYZK0">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="5" y="5" width="14" height="14" rx="2.5"></rect>
+              </svg>
+            </button>
+            <button id="send" type="button" title="Send" data-i18n-title="composer.sendTitle" data-page-node-id="DiBFl6NPkhFZqRePnLQIVR">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="19" x2="12" y2="5"></line>
+                <polyline points="5 12 12 5 19 12"></polyline>
+              </svg>
+            </button>
           </div>
-          <button id="stop" title="Stop" data-i18n-title="composer.stopTitle" data-page-node-id="mPg8sygomFKpxexZkzYZK0">■</button>
-          <button id="send" title="Send" data-i18n-title="composer.sendTitle" data-page-node-id="DiBFl6NPkhFZqRePnLQIVR">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"
-              data-page-node-id="r2S07dnQvhJQtDH3XZ6DLR">
-              <path d="M2 8l12-6-4.5 6L14 14 2 8z" data-page-node-id="xjSljhsLNoNpqJjfWF3BJV" />
+        </div>
+        <div id="voice-dictation-bar" class="voice-dictation-bar" aria-live="polite">
+          <button id="voice-cancel-btn" class="voice-circle-btn voice-cancel-btn" type="button" title="Cancel recording" data-i18n-title="composer.voiceCancel" aria-label="Cancel recording" data-i18n-aria="composer.voiceCancel">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
             </svg>
           </button>
+          <div class="voice-wave-wrap">
+            <canvas id="voice-wave-canvas" class="voice-wave-canvas" aria-hidden="true"></canvas>
+            <span id="voice-countdown" class="voice-countdown hide">10s</span>
+            <span id="voice-transcribing-label" class="voice-transcribing-label hide" data-i18n="composer.voiceTranscribing">Transcribing speech...</span>
+          </div>
+          <div class="voice-bar-actions">
+            <button id="voice-stop-btn" class="voice-circle-btn voice-stop-btn" type="button" title="Stop and insert text" data-i18n-title="composer.voiceStopTranscribe" aria-label="Stop and insert text" data-i18n-aria="composer.voiceStopTranscribe">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="4" y="4" width="16" height="16" rx="2.5"></rect>
+              </svg>
+            </button>
+            <button id="voice-send-btn" class="voice-circle-btn voice-send-btn" type="button" title="Finish and send" data-i18n-title="composer.voiceFinishSend" aria-label="Finish and send" data-i18n-aria="composer.voiceFinishSend">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="19" x2="12" y2="5"></line>
+                <polyline points="5 12 12 5 19 12"></polyline>
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
     </div>

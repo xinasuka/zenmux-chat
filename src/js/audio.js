@@ -613,744 +613,391 @@ export class AudioRecorder {
 }
 
 /* ---------- Voice Dictation UI & Waveform Visualizer Controller ---------- */
-export function initVoiceDictation({ toast = () => { }, autoGrow = () => { }, syncSend = () => { } } = {}) {
-  let recorder = null;
-  let voiceTimerInterval = null;
-  let secondsElapsed = 0;
-
-  const MIC_ICON_SVG = `
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
-      <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-      <line x1="12" y1="19" x2="12" y2="23"></line>
-      <line x1="8" y1="23" x2="16" y2="23"></line>
-    </svg>
-  `;
-  const KEYBOARD_ICON_SVG = `
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect>
-      <line x1="6" y1="8" x2="6.01" y2="8"></line>
-      <line x1="10" y1="8" x2="10.01" y2="8"></line>
-      <line x1="14" y1="8" x2="14.01" y2="8"></line>
-      <line x1="18" y1="8" x2="18.01" y2="8"></line>
-      <line x1="6" y1="12" x2="6.01" y2="12"></line>
-      <line x1="10" y1="12" x2="10.01" y2="12"></line>
-      <line x1="14" y1="12" x2="14.01" y2="12"></line>
-      <line x1="18" y1="12" x2="18.01" y2="12"></line>
-      <line x1="7" y1="16" x2="17" y2="16"></line>
-    </svg>
-  `;
+export function initVoiceDictation({ toast = () => {}, autoGrow = () => {}, syncSend = () => {}, onSend = () => {}, createRecorder = null } = {}) {
   const STOP_ICON_SVG = `
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-      <rect x="6" y="6" width="12" height="12" rx="2.5"></rect>
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="4" y="4" width="16" height="16" rx="2.5"></rect>
+    </svg>
+  `;
+  const SEND_ICON_SVG = `
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="12" y1="19" x2="12" y2="5"></line>
+      <polyline points="5 12 12 5 19 12"></polyline>
     </svg>
   `;
   const SPINNER_ICON_SVG = `
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" class="spin">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" class="spin" aria-hidden="true">
       <circle cx="12" cy="12" r="9" stroke-opacity="0.25"></circle>
       <path d="M12 3a9 9 0 0 1 9 9"></path>
     </svg>
   `;
 
-  function ensureVoiceOverlayStyles() {
-    if (document.getElementById('zen-voice-overlay-styles')) return;
-    const style = document.createElement('style');
-    style.id = 'zen-voice-overlay-styles';
-    style.textContent = `
-      #composer.in-voice-mode .composer-main-row #send,
-      #composer.in-voice-mode .composer-main-row #stop {
-        display: none !important;
-      }
-      #composer.in-voice-mode .composer-main-row {
-        align-items: center;
-      }
-      .composer-voice-overlay {
-        flex: 1 1 auto;
-        min-width: 0;
-        width: 100%;
-        min-height: 34px;
-        height: 34px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: var(--bg-elev, rgba(255, 255, 255, 0.05));
-        border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
-        border-radius: 9px;
-        padding: 0 12px;
-        box-sizing: border-box;
-        cursor: pointer;
-        user-select: none;
-        -webkit-user-select: none;
-        touch-action: none;
-        transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-      }
-      @media (max-width: 640px) {
-        #composer.in-voice-mode {
-          padding: 8px 10px 10px 10px;
-        }
-        #composer.in-voice-mode .composer-main-row {
-          align-items: center;
-          width: 100%;
-        }
-        .composer-voice-overlay {
-          min-height: 64px;
-          height: 64px;
-          border-radius: 18px;
-          padding: 0 24px;
-          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-        }
-        .composer-voice-overlay .voice-bar-mic-icon {
-          width: 22px;
-          height: 22px;
-        }
-        .composer-voice-overlay .voice-bar-prompt,
-        .composer-voice-overlay .voice-overlay-status {
-          font-size: 16.5px;
-          font-weight: 600;
-          letter-spacing: 0.5px;
-        }
-      }
-      .composer-voice-overlay:hover:not(.is-pressing):not(.is-transcribing) {
-        background: rgba(255, 255, 255, 0.08);
-        border-color: var(--accent, #7f77dd);
-      }
-      .composer-voice-overlay.is-touch-down {
-        background: rgba(127, 119, 221, 0.1);
-        border-color: var(--accent, #7f77dd);
-        transform: scale(0.99);
-      }
-      .composer-voice-overlay.is-pressing {
-        background: rgba(255, 74, 74, 0.16);
-        border-color: rgba(255, 74, 74, 0.7);
-        box-shadow: 0 0 22px rgba(255, 74, 74, 0.35), inset 0 2px 4px rgba(0, 0, 0, 0.3);
-        transform: scale(0.985);
-      }
-      .composer-voice-overlay.is-cancelling {
-        background: rgba(255, 74, 74, 0.28);
-        border-color: #ff4a4a;
-        box-shadow: 0 0 26px rgba(255, 74, 74, 0.55), inset 0 2px 4px rgba(0, 0, 0, 0.35);
-      }
-      .composer-voice-overlay.is-transcribing {
-        border-color: rgba(127, 119, 221, 0.6);
-        background: rgba(127, 119, 221, 0.12);
-        cursor: wait;
-      }
-      .voice-overlay-resting,
-      .voice-overlay-active {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        font-size: 13.5px;
-        font-weight: 500;
-        color: var(--fg, #eee);
-        pointer-events: none;
-        letter-spacing: 0.2px;
-        width: 100%;
-        text-align: center;
-      }
-      .voice-bar-mic-icon {
-        color: var(--accent, #7f77dd);
-        transition: transform 0.15s;
-        flex-shrink: 0;
-        width: 16px;
-        height: 16px;
-      }
-      .composer-voice-overlay:hover .voice-bar-mic-icon {
-        transform: scale(1.12);
-      }
-      .voice-overlay-active {
-        display: none;
-      }
-      .composer-voice-overlay.is-pressing .voice-overlay-resting,
-      .composer-voice-overlay.is-transcribing .voice-overlay-resting {
-        display: none;
-      }
-      .composer-voice-overlay.is-pressing .voice-overlay-active,
-      .composer-voice-overlay.is-transcribing .voice-overlay-active {
-        display: flex;
-      }
-      .voice-overlay-status {
-        font-size: 13.5px;
-        color: var(--fg, #eee);
-        font-weight: 600;
-        letter-spacing: 0.2px;
-        text-align: center;
-        transition: color 0.15s;
-      }
-      .composer-voice-overlay.is-cancelling .voice-overlay-status {
-        color: #ff4a4a;
-        font-weight: 700;
-      }
-      .composer-voice-overlay.is-transcribing .voice-overlay-status {
-        color: var(--accent, #7f77dd);
-      }
-      @keyframes voice-btn-shake {
-        0%, 100% { transform: translateX(0); }
-        20%, 60% { transform: translateX(-5px); }
-        40%, 80% { transform: translateX(5px); }
-      }
-      .composer-voice-overlay.shake-hint {
-        animation: voice-btn-shake 0.32s ease-in-out;
-        border-color: var(--accent, #7f77dd) !important;
-      }
-      .composer-icon-btn.mode-voice {
-        color: var(--accent, #7f77dd);
-        background: var(--accent-glow, rgba(127, 119, 221, 0.15));
-        border: 1px solid var(--accent, #7f77dd);
-      }
-    `;
-    document.head.appendChild(style);
-  }
+  const getEl = (key, id) => el[key] || (typeof document !== "undefined" ? document.getElementById(id) : null);
 
-  function ensureVoiceOverlay() {
-    ensureVoiceOverlayStyles();
-    let overlay = el.voiceOverlay || document.getElementById('composer-voice-overlay');
-    if (!overlay) {
-      overlay = document.createElement('div');
-      overlay.id = 'composer-voice-overlay';
-      overlay.className = 'composer-voice-overlay';
-      overlay.style.display = 'none';
-      overlay.setAttribute('role', 'button');
-      overlay.setAttribute('tabindex', '0');
-      overlay.setAttribute('aria-live', 'polite');
-      overlay.setAttribute('aria-label', t('composer.voiceHoldToSpeak') || (state.lang === 'en' ? 'Hold to Speak' : '按住 说话'));
-      overlay.innerHTML = `
-        <div class="voice-overlay-resting">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="voice-bar-mic-icon">
-            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
-            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-            <line x1="12" y1="19" x2="12" y2="23"></line>
-            <line x1="8" y1="23" x2="16" y2="23"></line>
-          </svg>
-          <span id="voice-bar-prompt" class="voice-bar-prompt">${t('composer.voiceHoldToSpeak') || (state.lang === 'en' ? 'Hold to Speak' : '按住 说话')}</span>
-        </div>
-        <div class="voice-overlay-active">
-          <span id="voice-overlay-status" class="voice-overlay-status">${t('composer.voiceReleaseToSend') || (state.lang === 'en' ? 'Release to Finish' : '松开 结束')}</span>
-        </div>
-      `;
-      const mainRow = document.getElementById('composer-main-row');
-      if (mainRow) {
-        const inputEl = document.getElementById('input');
-        if (inputEl && inputEl.nextSibling) {
-          mainRow.insertBefore(overlay, inputEl.nextSibling);
-        } else {
-          mainRow.appendChild(overlay);
-        }
-      }
+  let recorder = null;
+  let activeSeq = 0;
+  let isDictating = false;
+  let isTranscribing = false;
+  let pendingAutoSend = false;
+  let countdownTimer = null;
+  let secondsElapsed = 0;
+
+  // Scrolling dot-to-bar waveform state
+  let waveSamples = [];
+  let latestVol = 0;
+  let smoothVol = 0;
+  let waveRafId = null;
+  let lastSamplePushAt = 0;
+  const SAMPLE_INTERVAL_MS = 42; // ~24 samples/sec
+  const MAX_RECORD_SECONDS = 60;
+
+  function triggerHaptic(type = "start") {
+    if (typeof window !== "undefined" && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics) {
+      try {
+        const Haptics = window.Capacitor.Plugins.Haptics;
+        if (type === "start") Haptics.impact?.({ style: "Light" }).catch(() => {});
+        else if (type === "cancel") Haptics.notification?.({ type: "Warning" }).catch(() => {});
+        else Haptics.impact?.({ style: "Light" }).catch(() => {});
+        return;
+      } catch (_) {}
     }
-    el.voiceOverlay = overlay;
-    el.voiceStatus = overlay.querySelector('#voice-overlay-status') || document.getElementById('voice-overlay-status');
-    el.voiceBarPrompt = overlay.querySelector('#voice-bar-prompt') || document.getElementById('voice-bar-prompt');
-    return overlay;
-  }
-
-  /* ---------- Floating Voice HUD Island Reference & Cache ---------- */
-  let hudCapsuleEl = null;
-  let hudStatusEl = null;
-  let hudTimerEl = null;
-  let hudCountdownEl = null;
-  let hudWaveEl = null;
-  let hudGestureHintEl = null;
-  let hudBars = [];
-
-  function ensureVoiceHud() {
-    if (!hudCapsuleEl) {
-      hudCapsuleEl = document.getElementById('voice-hud-capsule');
-      if (hudCapsuleEl) {
-        hudStatusEl = hudCapsuleEl.querySelector('#hud-status-text');
-        hudTimerEl = hudCapsuleEl.querySelector('#hud-timer');
-        hudCountdownEl = hudCapsuleEl.querySelector('#hud-countdown');
-        hudWaveEl = hudCapsuleEl.querySelector('#hud-wave-visualizer');
-        hudGestureHintEl = hudCapsuleEl.querySelector('#hud-gesture-hint');
-        hudBars = hudWaveEl ? hudWaveEl.querySelectorAll('.hud-bar') : [];
-      }
-    }
-    return hudCapsuleEl;
-  }
-
-  function updateWaveform(vol) {
-    // Drive Floating HUD Island 16-bar wave
-    ensureVoiceHud();
-    if (hudBars && hudBars.length > 0) {
-      const center = (hudBars.length - 1) / 2;
-      hudBars.forEach((bar, idx) => {
-        const factor = 1 - Math.abs(idx - center) / (center + 1);
-        const jitter = 0.7 + Math.random() * 0.6;
-        const scale = Math.max(0.2, Math.min(1.0, (vol * 3.0 * factor * jitter) + 0.2));
-        bar.style.transform = `scaleY(${scale.toFixed(2)})`;
-      });
+    if (typeof navigator !== "undefined" && "vibrate" in navigator && typeof navigator.vibrate === "function") {
+      try {
+        if (type === "start") navigator.vibrate(25);
+        else if (type === "cancel") navigator.vibrate([25, 25, 25]);
+        else navigator.vibrate(20);
+      } catch (_) {}
     }
   }
 
-  function resetWaveform() {
-    // Reset Floating HUD Island bars
-    ensureVoiceHud();
-    if (hudBars && hudBars.length > 0) {
-      hudBars.forEach((bar) => {
-        bar.style.transform = 'scaleY(0.2)';
-      });
+  function drawWaveform() {
+    const canvas = getEl("voiceWaveCanvas", "voice-wave-canvas");
+    if (!canvas || typeof canvas.getContext !== "function") return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const rect = typeof canvas.getBoundingClientRect === "function" ? canvas.getBoundingClientRect() : null;
+    const width = Math.max(1, Math.round((rect && rect.width) || canvas.width || 240));
+    const height = Math.max(1, Math.round((rect && rect.height) || canvas.height || 34));
+    const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+    const targetW = Math.round(width * dpr);
+    const targetH = Math.round(height * dpr);
+
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const barWidth = 2;
+    const gap = 2.5;
+    const step = barWidth + gap;
+    const slots = Math.max(1, Math.floor(width / step));
+    const midY = height / 2;
+    const maxBarH = Math.max(4, height - 6);
+    const isLight = typeof document !== "undefined"
+      && document.documentElement
+      && typeof document.documentElement.getAttribute === "function"
+      && document.documentElement.getAttribute("data-theme") === "light";
+
+    const startIdx = Math.max(0, waveSamples.length - slots);
+    for (let i = 0; i < slots; i++) {
+      const sampleIdx = waveSamples.length - slots + i;
+      const amp = sampleIdx >= startIdx && sampleIdx >= 0 ? waveSamples[sampleIdx] : 0;
+      const x = i * step;
+      const isQuiet = amp < 0.06;
+      const barH = isQuiet ? 2 : Math.max(4, Math.min(maxBarH, amp * maxBarH));
+      const y = midY - barH / 2;
+
+      if (isQuiet) {
+        ctx.fillStyle = isLight ? "rgba(15, 23, 42, 0.22)" : "rgba(255, 255, 255, 0.22)";
+      } else {
+        const alpha = Math.min(0.95, 0.45 + amp * 0.55).toFixed(2);
+        ctx.fillStyle = isLight ? `rgba(15, 23, 42, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+      }
+
+      if (typeof ctx.roundRect === "function") {
+        ctx.beginPath();
+        ctx.roundRect(x, y, barWidth, barH, 1);
+        ctx.fill();
+      } else {
+        ctx.fillRect(x, y, barWidth, barH);
+      }
     }
   }
 
-  let composerVoiceMode = false;
+  function startWaveLoop() {
+    stopWaveLoop();
+    waveSamples = [];
+    latestVol = 0;
+    smoothVol = 0;
+    lastSamplePushAt = Date.now();
+    drawWaveform();
 
-  function switchToVoiceMode() {
-    composerVoiceMode = true;
-    const composer = document.getElementById('composer');
-    if (composer) composer.classList.add('in-voice-mode');
-    const overlay = ensureVoiceOverlay();
-    if (el.input) el.input.style.display = 'none';
-    overlay.style.display = 'flex';
-    overlay.classList.remove('is-touch-down', 'is-pressing', 'is-cancelling', 'is-transcribing', 'shake-hint');
-    ensureVoiceHud();
-    if (hudCapsuleEl) {
-      hudCapsuleEl.classList.remove('active', 'cancelling', 'transcribing');
-      if (hudCountdownEl) hudCountdownEl.style.display = 'none';
-    }
-    if (el.voiceBarPrompt) {
-      el.voiceBarPrompt.textContent = t('composer.voiceHoldToSpeak') || (state.lang === 'en' ? 'Hold to Speak' : '按住 说话');
-    }
-    if (el.voiceBtn) {
-      el.voiceBtn.classList.add('mode-voice');
-      el.voiceBtn.classList.remove('recording', 'voice-on', 'transcribing');
-      el.voiceBtn.innerHTML = KEYBOARD_ICON_SVG;
-      el.voiceBtn.title = t('composer.voiceSwitchToText') || (state.lang === 'en' ? 'Switch to keyboard input' : '切换为键盘输入');
+    const tick = () => {
+      if (!isDictating || isTranscribing) {
+        waveRafId = null;
+        return;
+      }
+      const now = Date.now();
+      smoothVol = smoothVol * 0.55 + latestVol * 0.45;
+      if (now - lastSamplePushAt >= SAMPLE_INTERVAL_MS) {
+        waveSamples.push(Math.max(0, Math.min(1, smoothVol)));
+        if (waveSamples.length > 400) waveSamples.shift();
+        lastSamplePushAt = now;
+      }
+      drawWaveform();
+      if (typeof requestAnimationFrame === "function") {
+        waveRafId = requestAnimationFrame(tick);
+      }
+    };
+
+    if (typeof requestAnimationFrame === "function") {
+      waveRafId = requestAnimationFrame(tick);
     }
   }
 
-  function switchToTextMode() {
-    composerVoiceMode = false;
-    const composer = document.getElementById('composer');
-    if (composer) composer.classList.remove('in-voice-mode');
-    const overlay = ensureVoiceOverlay();
-    overlay.style.display = 'none';
-    overlay.classList.remove('is-touch-down', 'is-pressing', 'is-cancelling', 'is-transcribing', 'shake-hint');
-    ensureVoiceHud();
-    if (hudCapsuleEl) {
-      hudCapsuleEl.classList.remove('active', 'cancelling', 'transcribing');
-      if (hudCountdownEl) hudCountdownEl.style.display = 'none';
+  function stopWaveLoop() {
+    if (waveRafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(waveRafId);
     }
-    clearInterval(voiceTimerInterval);
-    resetWaveform();
+    waveRafId = null;
+  }
 
-    if (el.input) {
-      el.input.style.display = '';
-      autoGrow();
-      requestAnimationFrame(() => {
-        autoGrow();
-        if (typeof window !== 'undefined' && window.innerWidth > 768) {
-          el.input.focus();
+  function stopCountdownTimer() {
+    if (countdownTimer) {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+  }
+
+  function startCountdownTimer(seq) {
+    stopCountdownTimer();
+    secondsElapsed = 0;
+    const countdownEl = getEl("voiceCountdown", "voice-countdown");
+    if (countdownEl) {
+      countdownEl.classList.add("hide");
+      countdownEl.textContent = "10s";
+    }
+    countdownTimer = setInterval(() => {
+      if (seq !== activeSeq || !isDictating || isTranscribing) {
+        stopCountdownTimer();
+        return;
+      }
+      secondsElapsed++;
+      const remaining = MAX_RECORD_SECONDS - secondsElapsed;
+      if (remaining <= 10 && remaining > 0) {
+        if (countdownEl) {
+          countdownEl.textContent = `${remaining}s`;
+          countdownEl.classList.remove("hide");
         }
-      });
+      } else if (remaining <= 0) {
+        stopCountdownTimer();
+        if (countdownEl) countdownEl.classList.add("hide");
+        stopAndTranscribe(false);
+      }
+    }, 1000);
+  }
+
+  function resetActionButtons() {
+    const stopBtn = getEl("voiceStopBtn", "voice-stop-btn");
+    const sendBtn = getEl("voiceSendBtn", "voice-send-btn");
+    const transcribingLabel = getEl("voiceTranscribingLabel", "voice-transcribing-label");
+    const countdownEl = getEl("voiceCountdown", "voice-countdown");
+    if (stopBtn) {
+      stopBtn.disabled = false;
+      stopBtn.innerHTML = STOP_ICON_SVG;
     }
-    if (el.voiceBtn) {
-      el.voiceBtn.classList.remove('mode-voice', 'recording', 'voice-on', 'transcribing');
-      el.voiceBtn.innerHTML = MIC_ICON_SVG;
-      el.voiceBtn.title = t('composer.voiceSwitchToVoice') || (state.lang === 'en' ? 'Switch to push-to-talk' : '切换为按住说话');
+    if (sendBtn) {
+      sendBtn.disabled = false;
+      sendBtn.innerHTML = SEND_ICON_SVG;
+    }
+    if (transcribingLabel) transcribingLabel.classList.add("hide");
+    if (countdownEl) countdownEl.classList.add("hide");
+  }
+
+  function exitDictationUI() {
+    isDictating = false;
+    isTranscribing = false;
+    pendingAutoSend = false;
+    stopWaveLoop();
+    stopCountdownTimer();
+    resetActionButtons();
+
+    const composer = typeof document !== "undefined" ? document.getElementById("composer") : null;
+    if (composer) {
+      composer.classList.remove("is-dictating", "is-transcribing");
     }
     syncSend();
   }
 
-  function updateVoiceUI(status) {
-    if (!el.voiceBtn) return;
-    const overlay = ensureVoiceOverlay();
-    ensureVoiceHud();
+  function enterTranscribingUI(autoSend) {
+    isTranscribing = true;
+    stopWaveLoop();
+    stopCountdownTimer();
+    drawWaveform();
 
-    if (status === 'listening') {
-      overlay.classList.add('is-pressing');
-      overlay.classList.remove('is-transcribing', 'is-cancelling');
-      if (el.voiceStatus) {
-        el.voiceStatus.textContent = t('composer.voiceReleaseToSend') || (state.lang === 'en' ? 'Release to Finish' : '松开 结束');
-        el.voiceStatus.style.color = '';
-      }
+    const composer = typeof document !== "undefined" ? document.getElementById("composer") : null;
+    if (composer) composer.classList.add("is-transcribing");
 
-      // Activate floating HUD island
-      if (hudCapsuleEl) {
-        hudCapsuleEl.classList.add('active');
-        hudCapsuleEl.classList.remove('cancelling', 'transcribing');
-      }
-      if (hudStatusEl) {
-        hudStatusEl.textContent = t('composer.voiceRecording') || (state.lang === 'en' ? 'Recording' : '正在录音');
-      }
-      if (hudTimerEl) {
-        hudTimerEl.textContent = '00:00';
-      }
-      if (hudCountdownEl) {
-        hudCountdownEl.style.display = 'none';
-      }
-      if (hudGestureHintEl) {
-        hudGestureHintEl.textContent = t('composer.voiceSlideToCancel') || (state.lang === 'en' ? '▲ Slide up to cancel · Release to send' : '▲ 上滑取消 · 松开发送');
-      }
-
-      if (el.send) el.send.disabled = true;
-
-      // Prime wave bars on HUD island
-      updateWaveform(0.12);
-
-      // Start elapsed duration timer with 10s countdown alert
-      secondsElapsed = 0;
-      clearInterval(voiceTimerInterval);
-      voiceTimerInterval = setInterval(() => {
-        secondsElapsed++;
-        const maxSec = 60;
-        const remaining = maxSec - secondsElapsed;
-
-        const m = String(Math.floor(secondsElapsed / 60)).padStart(2, '0');
-        const s = String(secondsElapsed % 60).padStart(2, '0');
-        const timeStr = `${m}:${s}`;
-        if (hudTimerEl) hudTimerEl.textContent = timeStr;
-
-        // Approaching 60s limit (remaining <= 10s)
-        if (remaining <= 10 && remaining > 0) {
-          if (hudStatusEl && (!hudCapsuleEl || !hudCapsuleEl.classList.contains('cancelling'))) {
-            hudStatusEl.textContent = t('composer.voiceApproachingLimit', { remaining });
-          }
-          if (hudCountdownEl) {
-            hudCountdownEl.style.display = 'inline-flex';
-            hudCountdownEl.textContent = `${remaining}s`;
-          }
-        } else if (remaining <= 0) {
-          clearInterval(voiceTimerInterval);
-          if (hudStatusEl) hudStatusEl.textContent = t('composer.voiceLimitReached') || (state.lang === 'en' ? 'Time limit reached, transcribing...' : '已达上限，正在转录…');
-          if (hudCountdownEl) hudCountdownEl.style.display = 'none';
-          const rec = ensureRecorder();
-          if (rec.state === 'listening') {
-            rec.stop();
-          }
-        }
-      }, 1000);
-
-    } else if (status === 'transcribing') {
-      clearInterval(voiceTimerInterval);
-      overlay.classList.add('is-transcribing');
-      overlay.classList.remove('is-pressing', 'is-cancelling');
-      if (el.voiceStatus) {
-        el.voiceStatus.textContent = t('composer.voiceTranscribing') || (state.lang === 'en' ? 'Transcribing speech...' : '正在转录文本...');
-        el.voiceStatus.style.color = '';
-      }
-      if (hudCapsuleEl) {
-        hudCapsuleEl.classList.add('active', 'transcribing');
-        hudCapsuleEl.classList.remove('cancelling');
-      }
-      if (hudStatusEl) {
-        hudStatusEl.textContent = t('composer.voiceTranscribing') || (state.lang === 'en' ? 'Transcribing speech...' : '正在转录文本...');
-      }
-      if (hudCountdownEl) {
-        hudCountdownEl.style.display = 'none';
-      }
-      if (hudGestureHintEl) {
-        hudGestureHintEl.textContent = '';
-      }
-
-      if (el.voiceBtn) {
-        el.voiceBtn.classList.add('transcribing');
-        el.voiceBtn.innerHTML = SPINNER_ICON_SVG;
-      }
-      if (el.send) el.send.disabled = true;
-
-    } else {
-      // Idle / Finished
-      clearInterval(voiceTimerInterval);
-      overlay.classList.remove('is-touch-down', 'is-pressing', 'is-transcribing', 'is-cancelling', 'shake-hint');
-      if (hudCapsuleEl) {
-        hudCapsuleEl.classList.remove('active', 'cancelling', 'transcribing');
-        if (hudCountdownEl) hudCountdownEl.style.display = 'none';
-      }
-      if (el.voiceStatus) {
-        el.voiceStatus.textContent = t('composer.voiceReleaseToSend') || (state.lang === 'en' ? 'Release to Finish' : '松开 结束');
-        el.voiceStatus.style.color = '';
-      }
-      resetWaveform();
-
-      if (composerVoiceMode) {
-        if (el.voiceBtn) {
-          el.voiceBtn.classList.remove('recording', 'voice-on', 'transcribing');
-          el.voiceBtn.classList.add('mode-voice');
-          el.voiceBtn.innerHTML = KEYBOARD_ICON_SVG;
-          el.voiceBtn.title = t('composer.voiceSwitchToText') || (state.lang === 'en' ? 'Switch to keyboard input' : '切换为键盘输入');
-        }
-      } else {
-        switchToTextMode();
-      }
+    const stopBtn = getEl("voiceStopBtn", "voice-stop-btn");
+    const sendBtn = getEl("voiceSendBtn", "voice-send-btn");
+    const transcribingLabel = getEl("voiceTranscribingLabel", "voice-transcribing-label");
+    const countdownEl = getEl("voiceCountdown", "voice-countdown");
+    if (countdownEl) countdownEl.classList.add("hide");
+    if (transcribingLabel) transcribingLabel.classList.remove("hide");
+    if (stopBtn) {
+      stopBtn.disabled = true;
+      stopBtn.innerHTML = autoSend ? STOP_ICON_SVG : SPINNER_ICON_SVG;
+    }
+    if (sendBtn) {
+      sendBtn.disabled = true;
+      sendBtn.innerHTML = autoSend ? SPINNER_ICON_SVG : SEND_ICON_SVG;
     }
   }
 
-  function ensureRecorder() {
-    if (!recorder) {
-      recorder = new AudioRecorder({
-        manualMode: true,
-        onStateChange: (recState) => {
-          updateVoiceUI(recState);
-        },
-        onVolume: (vol) => {
-          updateWaveform(vol);
-        },
-        onTranscript: (text) => {
-          // Revert to editor mode first so input textarea is visible in the DOM layout tree
-          switchToTextMode();
-          if (el.input && text) {
-            const cur = el.input.value.trim();
-            el.input.value = (cur ? cur + ' ' : '') + text;
-            el.input.dispatchEvent(new Event('input', { bubbles: true }));
-            autoGrow();
+  function buildRecorderForSession(seq) {
+    const callbacks = {
+      manualMode: true,
+      onStateChange: (recState) => {
+        if (seq !== activeSeq) return;
+        if (recState === "transcribing" && !isTranscribing) {
+          enterTranscribingUI(pendingAutoSend);
+        }
+      },
+      onVolume: (vol) => {
+        if (seq !== activeSeq || isTranscribing) return;
+        latestVol = Math.max(0, Math.min(1, Number(vol) || 0));
+      },
+      onTranscript: (text) => {
+        if (seq !== activeSeq) return;
+        const shouldSend = pendingAutoSend;
+        exitDictationUI();
+        const trimmed = (text || "").trim();
+        if (el.input && trimmed) {
+          const cur = (el.input.value || "").trim();
+          el.input.value = (cur ? cur + " " : "") + trimmed;
+          if (typeof el.input.dispatchEvent === "function") {
+            const ev = typeof Event === "function" ? new Event("input", { bubbles: true }) : { type: "input" };
+            el.input.dispatchEvent(ev);
+          }
+          autoGrow();
+          syncSend();
+          if (shouldSend) {
+            onSend();
+          } else if (typeof requestAnimationFrame === "function") {
             requestAnimationFrame(() => {
               autoGrow();
               syncSend();
               try {
+                if (typeof window !== "undefined" && window.innerWidth > 768 && typeof el.input.focus === "function") {
+                  el.input.focus();
+                }
                 el.input.selectionStart = el.input.selectionEnd = el.input.value.length;
               } catch (_) {}
             });
-          }
-        },
-        onNotice: (msg) => {
-          updateVoiceUI('idle');
-          toast(msg, 'info');
-          switchToTextMode();
-        },
-        onError: (err) => {
-          updateVoiceUI('idle');
-          toast(err, 'error');
-          switchToTextMode();
-        }
-      });
-    }
-    return recorder;
-  }
-
-  // Tactile Haptic Vibration Engine
-  function triggerHaptic(type = 'start') {
-    // 1. Prioritize Capacitor Native Haptics if running in native app
-    if (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics) {
-      try {
-        const Haptics = window.Capacitor.Plugins.Haptics;
-        if (type === 'start') {
-          if (typeof Haptics.vibrate === 'function') {
-            Haptics.vibrate({ duration: 120 }).catch(() => {
-              Haptics.impact?.({ style: 'Heavy' }).catch(() => { });
-            });
           } else {
-            Haptics.impact?.({ style: 'Heavy' }).catch(() => { });
+            try {
+              if (typeof window !== "undefined" && window.innerWidth > 768 && typeof el.input.focus === "function") {
+                el.input.focus();
+              }
+              el.input.selectionStart = el.input.selectionEnd = el.input.value.length;
+            } catch (_) {}
           }
-          return;
-        } else if (type === 'cancel') {
-          Haptics.notification?.({ type: 'Warning' }).catch(() => { });
-          return;
-        } else if (type === 'drag-cancel') {
-          Haptics.impact?.({ style: 'Medium' }).catch(() => { });
-          return;
-        } else if (type === 'finish' || type === 'drag-back') {
-          Haptics.impact?.({ style: 'Light' }).catch(() => { });
-          return;
         }
-      } catch (_) { }
+      },
+      onNotice: (msg) => {
+        if (seq !== activeSeq) return;
+        exitDictationUI();
+        if (msg) toast(msg, "info");
+      },
+      onError: (err) => {
+        if (seq !== activeSeq) return;
+        exitDictationUI();
+        if (err) toast(err, "error");
+      }
+    };
+
+    return typeof createRecorder === "function" ? createRecorder(callbacks) : new AudioRecorder(callbacks);
+  }
+
+  function startDictation() {
+    if (isDictating || isTranscribing) return;
+    const seq = ++activeSeq;
+    isDictating = true;
+    isTranscribing = false;
+    pendingAutoSend = false;
+    resetActionButtons();
+
+    const composer = typeof document !== "undefined" ? document.getElementById("composer") : null;
+    if (composer) {
+      composer.classList.add("is-dictating");
+      composer.classList.remove("is-transcribing");
     }
 
-    // 2. Fallback to W3C Vibration API for standard web browsers & PWA
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator && typeof navigator.vibrate === 'function') {
-      try {
-        if (type === 'start') {
-          navigator.vibrate(110); // 100ms balanced, crisp tactile pulse on hold
-        } else if (type === 'cancel') {
-          navigator.vibrate([40, 40, 40]); // Double-pulse alert for cancellation
-        } else if (type === 'drag-cancel') {
-          navigator.vibrate(30); // Subtle tick when sliding into cancel zone
-        } else if (type === 'drag-back') {
-          navigator.vibrate(20); // Reassuring tick when returning to record zone
-        } else if (type === 'finish') {
-          navigator.vibrate(40); // Clean confirmation tick on send
-        }
-      } catch (_) { }
+    triggerHaptic("start");
+    startWaveLoop();
+    startCountdownTimer(seq);
+
+    recorder = buildRecorderForSession(seq);
+    Promise.resolve(recorder.start()).catch((err) => {
+      if (seq !== activeSeq) return;
+      exitDictationUI();
+      toast((err && err.message) || String(err), "error");
+    });
+  }
+
+  function cancelDictation() {
+    if (!isDictating && !isTranscribing) return;
+    activeSeq++;
+    const rec = recorder;
+    recorder = null;
+    exitDictationUI();
+    triggerHaptic("cancel");
+    if (rec && typeof rec.cancel === "function") {
+      try { rec.cancel(); } catch (_) {}
     }
   }
 
-  // W3C Pointer Events Binding for Push-to-Talk (Hold-to-Speak)
-  const overlay = ensureVoiceOverlay();
-  const HOLD_THRESHOLD_MS = 200; // Must hold for at least 200ms to engage recording
-  let isPointerDown = false;
-  let hasHoldTriggered = false;
-  let holdTimer = null;
-  let pressStartTime = 0;
-  let activePointerId = null;
-  let wasInCancelZone = false;
+  function stopAndTranscribe(autoSend) {
+    if (!isDictating || isTranscribing || !recorder) return;
+    const seq = activeSeq;
+    const rec = recorder;
+    pendingAutoSend = !!autoSend;
+    triggerHaptic("finish");
+    enterTranscribingUI(pendingAutoSend);
+    Promise.resolve(rec.stop()).catch((err) => {
+      if (seq !== activeSeq) return;
+      exitDictationUI();
+      toast((err && err.message) || String(err), "error");
+    });
+  }
 
-  overlay.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if (isPointerDown) return; // Prevent secondary finger touch from duplicate triggering
-    const rec = ensureRecorder();
-    if (rec.state === 'transcribing') return;
+  const voiceBtn = getEl("voiceBtn", "voice-btn");
+  const cancelBtn = getEl("voiceCancelBtn", "voice-cancel-btn");
+  const stopBtn = getEl("voiceStopBtn", "voice-stop-btn");
+  const sendBtn = getEl("voiceSendBtn", "voice-send-btn");
 
-    e.preventDefault();
-    isPointerDown = true;
-    hasHoldTriggered = false;
-    wasInCancelZone = false;
-    activePointerId = e.pointerId;
+  if (voiceBtn) voiceBtn.addEventListener("click", startDictation);
+  if (cancelBtn) cancelBtn.addEventListener("click", cancelDictation);
+  if (stopBtn) stopBtn.addEventListener("click", () => stopAndTranscribe(false));
+  if (sendBtn) sendBtn.addEventListener("click", () => stopAndTranscribe(true));
 
-    try {
-      overlay.setPointerCapture(activePointerId);
-    } catch (_) { }
-
-    // Immediate visual touch feedback: button visually depresses on touch
-    overlay.classList.add('is-touch-down');
-
-    // Start hold threshold timer: user must hold for >= 200ms to trigger recording
-    if (holdTimer) clearTimeout(holdTimer);
-    holdTimer = setTimeout(async () => {
-      if (!isPointerDown) return;
-      hasHoldTriggered = true;
-      overlay.classList.remove('is-touch-down');
-
-      // 1. Tactile Phone Shake (Haptics)
-      triggerHaptic('start');
-
-      // 2. Start recording engine & display HUD
-      pressStartTime = Date.now();
-      await rec.start();
-    }, HOLD_THRESHOLD_MS);
-  });
-
-  overlay.addEventListener('pointermove', (e) => {
-    if (!isPointerDown || !hasHoldTriggered) return;
-    const rect = overlay.getBoundingClientRect();
-    const isCancelArea = e.clientY < rect.top - 45;
-    ensureVoiceHud();
-
-    if (isCancelArea) {
-      if (!wasInCancelZone) {
-        triggerHaptic('drag-cancel');
-        wasInCancelZone = true;
-      }
-      overlay.classList.add('is-cancelling');
-      if (hudCapsuleEl) hudCapsuleEl.classList.add('cancelling');
-      if (el.voiceStatus) {
-        el.voiceStatus.textContent = t('composer.voiceReleaseToCancel') || (state.lang === 'en' ? 'Release to cancel' : '松开 取消录音');
-        el.voiceStatus.style.color = '#ff6b6b';
-      }
-      if (hudStatusEl) {
-        hudStatusEl.textContent = state.lang === 'en' ? 'Release to Cancel' : '松开 取消录音';
-      }
-      if (hudGestureHintEl) {
-        hudGestureHintEl.textContent = t('composer.voiceReleaseToCancel') || (state.lang === 'en' ? '✕ Release to cancel' : '✕ 松开手指，取消发送');
-      }
-    } else {
-      if (wasInCancelZone) {
-        triggerHaptic('drag-back');
-        wasInCancelZone = false;
-      }
-      overlay.classList.remove('is-cancelling');
-      if (hudCapsuleEl) hudCapsuleEl.classList.remove('cancelling');
-      if (el.voiceStatus) {
-        el.voiceStatus.textContent = t('composer.voiceReleaseToSend') || (state.lang === 'en' ? 'Release to Finish' : '松开 结束');
-        el.voiceStatus.style.color = '';
-      }
-      if (hudStatusEl) {
-        hudStatusEl.textContent = t('composer.voiceRecording') || (state.lang === 'en' ? 'Recording' : '正在录音');
-      }
-      if (hudGestureHintEl) {
-        hudGestureHintEl.textContent = t('composer.voiceSlideToCancel') || (state.lang === 'en' ? '▲ Slide up to cancel · Release to send' : '▲ 上滑取消 · 松开发送');
-      }
-    }
-  });
-
-  const handlePointerRelease = async (e) => {
-    if (!isPointerDown) return;
-    isPointerDown = false;
-
-    overlay.classList.remove('is-touch-down');
-
-    if (holdTimer) {
-      clearTimeout(holdTimer);
-      holdTimer = null;
-    }
-
-    try {
-      if (activePointerId !== null) {
-        overlay.releasePointerCapture(activePointerId);
-      }
-    } catch (_) { }
-    activePointerId = null;
-
-    // Case 1: Released BEFORE hold threshold (i.e. click/tap only)
-    if (!hasHoldTriggered) {
-      overlay.classList.remove('is-pressing', 'is-cancelling');
-      ensureVoiceHud();
-      if (hudCapsuleEl) hudCapsuleEl.classList.remove('active', 'cancelling', 'transcribing');
-
-      // Visual shake hint to teach user to hold
-      overlay.classList.add('shake-hint');
-      setTimeout(() => overlay.classList.remove('shake-hint'), 350);
-      toast(t('composer.voiceShortTapWarning') || (state.lang === 'en' ? 'Hold to speak, release to finish' : '按住说话，松开结束'), 'info');
-      return;
-    }
-
-    // Case 2: Held down, recording was initiated
-    hasHoldTriggered = false;
-    overlay.classList.remove('is-pressing', 'is-cancelling');
-    ensureVoiceHud();
-    if (hudCapsuleEl) hudCapsuleEl.classList.remove('cancelling');
-
-    const rec = ensureRecorder();
-    if (rec.state !== 'listening') return;
-
-    const rect = overlay.getBoundingClientRect();
-    const shouldCancel = e && e.clientY < rect.top - 45;
-
-    if (shouldCancel) {
-      if (hudCapsuleEl) hudCapsuleEl.classList.remove('active', 'cancelling', 'transcribing');
-      triggerHaptic('cancel');
-      rec.cancel();
-      toast(t('composer.voiceCancelled') || (state.lang === 'en' ? 'Recording cancelled' : '已取消录音'), 'info');
-      return;
-    }
-
-    const duration = Date.now() - pressStartTime;
-    if (duration < 350) {
-      if (hudCapsuleEl) hudCapsuleEl.classList.remove('active', 'cancelling', 'transcribing');
-      triggerHaptic('cancel');
-      rec.cancel();
-      toast(t('composer.voiceShortTapWarning') || (state.lang === 'en' ? 'Hold to speak, release to finish' : '按住说话，松开结束'), 'info');
-      return;
-    }
-
-    triggerHaptic('finish');
-    await rec.stop();
-  };
-
-  overlay.addEventListener('pointerup', handlePointerRelease);
-  overlay.addEventListener('pointercancel', () => {
-    if (!isPointerDown) return;
-    isPointerDown = false;
-    if (holdTimer) {
-      clearTimeout(holdTimer);
-      holdTimer = null;
-    }
-    overlay.classList.remove('is-touch-down', 'is-pressing', 'is-cancelling');
-    ensureVoiceHud();
-    if (hudCapsuleEl) hudCapsuleEl.classList.remove('active', 'cancelling', 'transcribing');
-    try {
-      if (activePointerId !== null) overlay.releasePointerCapture(activePointerId);
-    } catch (_) { }
-    activePointerId = null;
-
-    if (hasHoldTriggered) {
-      hasHoldTriggered = false;
-      const rec = ensureRecorder();
-      if (rec.state === 'listening') {
-        rec.cancel();
-      }
-    }
-  });
-
-  // Mode toggle on voice button
-  if (el.voiceBtn) {
-    el.voiceBtn.addEventListener('click', () => {
-      if (composerVoiceMode) {
-        switchToTextMode();
-      } else {
-        switchToVoiceMode();
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("keydown", (e) => {
+      if (e && e.key === "Escape" && (isDictating || isTranscribing)) {
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        cancelDictation();
       }
     });
   }
-}
 
+  return {
+    startDictation,
+    cancelDictation,
+    stopAndTranscribe,
+    isActive: () => isDictating || isTranscribing,
+  };
+}

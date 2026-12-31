@@ -615,7 +615,7 @@ export function syncWorkstationMode(isImgGen, meta) {
   }
 
   if (el.pluginsBtn) {
-    el.pluginsBtn.style.display = isImgGen ? 'none' : '';
+    el.pluginsBtn.classList.toggle('is-muted', !!isImgGen);
   }
 
   if (el.attachBtn) {
@@ -1799,7 +1799,10 @@ function initEventListeners() {
   }
 
   // Plugins Modal triggers
-  if (el.pluginsBtn) el.pluginsBtn.addEventListener('click', openPluginsModal);
+  if (el.pluginsBtn) el.pluginsBtn.addEventListener('click', () => {
+    if (isMobileScreen()) closeSidebar();
+    openPluginsModal();
+  });
   if (el.pluginsClose) el.pluginsClose.addEventListener('click', closePluginsModal);
   if (el.pluginsModalBackdrop) {
     el.pluginsModalBackdrop.addEventListener('click', (e) => {
@@ -2093,7 +2096,7 @@ export async function initApp() {
   initParamPickers();
   initSettingsPickers();
 
-  initVoiceDictation({ toast, autoGrow, syncSend });
+  initVoiceDictation({ toast, autoGrow, syncSend, onSend: send });
   autoGrow();
 
   const savedToken = state.token || (typeof localStorage !== 'undefined' ? localStorage.getItem(LS.token) : '');

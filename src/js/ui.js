@@ -1232,7 +1232,7 @@ export function initParamPickers() {
     sel.classList.add('param-select-hidden');
 
     const wrap = document.createElement('div');
-    wrap.className = 'param-picker-wrap' + (sel.id === 'effort' && window.innerWidth > 768 ? ' align-right' : '');
+    wrap.className = 'param-picker-wrap' + (sel.id === 'effort' ? ' align-right' : '');
     wrap.id = `param-picker-${sel.id}`;
 
     const btn = document.createElement('button');
@@ -1275,7 +1275,9 @@ export function initParamPickers() {
     arrowSvg.appendChild(polyline);
 
     btn.appendChild(label);
-    btn.appendChild(arrowSvg);
+    if (sel.id !== 'effort') {
+      btn.appendChild(arrowSvg);
+    }
 
     const panel = document.createElement('div');
     panel.className = 'param-picker-panel' + (sel.id === 'effort' ? ' effort-slider-panel' : '');

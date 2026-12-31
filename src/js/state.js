@@ -1,7 +1,7 @@
 // js/state.js
 // Centralized state, DOM element selectors, LocalStorage keys, and core utilities.
 
-export const APP_VERSION = '2.34.4';
+export const APP_VERSION = '2.35.0';
 export const DEFAULT_ASR_MODEL = 'qwen/qwen-audio-3.1-asr-flash';
 
 export const LS = {
@@ -84,10 +84,13 @@ export const el = {
   pluginsBtn: $('plugins-btn'),
   pluginsBadge: $('plugins-badge'),
   voiceBtn: $('voice-btn'),
-  voiceOverlay: $('composer-voice-overlay'),
-  voiceStatus: $('voice-overlay-status'),
-  voiceTimer: $('voice-overlay-timer'),
-  voiceWave: $('voice-wave-visualizer'),
+  voiceDictationBar: $('voice-dictation-bar'),
+  voiceCancelBtn: $('voice-cancel-btn'),
+  voiceStopBtn: $('voice-stop-btn'),
+  voiceSendBtn: $('voice-send-btn'),
+  voiceWaveCanvas: $('voice-wave-canvas'),
+  voiceCountdown: $('voice-countdown'),
+  voiceTranscribingLabel: $('voice-transcribing-label'),
   fileInput: $('file-input'),
   attachmentsTray: $('composer-attachments'),
   dropOverlay: $('drop-overlay'),
