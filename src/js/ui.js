@@ -100,21 +100,28 @@ export const TitleExtractor = {
     return null;
   },
 
+  findFreeTextModels(list) {
+    if (!Array.isArray(list) || !list.length) return [];
+    const freeText = list.filter((m) => m && m.id && !hasImageGen(m) && isFree(m));
+    if (!freeText.length) return [];
+
+    const scoreModel = (m) => {
+      const id = String(m.id || m.name || '');
+      let score = 0;
+      if (!hasReasoning(m)) score += 100;
+      if (/\b(?:air|lite|flash|mini|tiny|chat|glm)\b|air|lite|flash|mini|tiny|glm/i.test(id)) score += 20;
+      if (/-prev\b|preview|note/i.test(id)) score -= 30;
+      return score;
+    };
+
+    return freeText
+      .map((m, idx) => ({ m, score: scoreModel(m), idx }))
+      .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
+      .map((x) => x.m);
+  },
+
   findFreeTextModel(list) {
-    if (!Array.isArray(list) || !list.length) return null;
-    const freeText = list.filter((m) => !hasImageGen(m) && isFree(m));
-    if (!freeText.length) return null;
-
-    // 1. Prioritize non-reasoning free models if available
-    const nonReasoning = freeText.find((m) => !hasReasoning(m));
-    if (nonReasoning) return nonReasoning;
-
-    // 2. Prioritize lightweight conversational flash / glm / tiny / chat models
-    const preferred = freeText.find((m) => /flash|glm|tiny|chat|mini/i.test(m.id || m.name || ''));
-    if (preferred) return preferred;
-
-    // 3. Fallback: Any free text model
-    return freeText[0] || null;
+    return this.findFreeTextModels(list)[0] || null;
   },
 
   async generateDynamicTitle({ conversation, promptText, responseText, modelsList, token, onUpdate }) {
@@ -134,8 +141,11 @@ export const TitleExtractor = {
       }
     };
 
-    const candidate = this.findFreeTextModel(modelsList || state.rawModelList);
-    if (!candidate || !candidate.id) {
+    const candidates = this.findFreeTextModels(modelsList || state.rawModelList)
+      .slice(0, 6)
+      .map((m) => m.id)
+      .filter(Boolean);
+    if (!candidates.length) {
       await applyHeuristicFallback();
       return;
     }
@@ -157,11 +167,12 @@ export const TitleExtractor = {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          model: candidate.id,
+          model: candidates[0],
+          models: candidates,
           prompt: cleanPrompt,
           response: cleanResponse
         }),
-        signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(16000) : undefined
+        signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(22000) : undefined
       });
 
       const data = await res.json().catch(() => null);
