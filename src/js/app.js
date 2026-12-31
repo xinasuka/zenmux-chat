@@ -10,6 +10,7 @@ import { renderAttachmentsTray, processIncomingFiles } from './attachments.js';
 import { executeAssistantStream, executeImageGeneration, detachSessionDom, mountActiveSession, abortSession, abortAllSessions, flushActiveSessionsToDB } from './chat.js';
 import { reconcileCompactionAfterTruncation } from './compaction.js';
 import { PluginRegistry } from './plugins.js';
+import { ConversationSearchIndex, getRecentGrouped, highlightSearchText } from './search.js';
 import { initVersionChecker, flushPendingUpdate } from './updater.js';
 import { initVoiceDictation } from './audio.js';
 import { getVoicesForModel, getVoiceDisplayName } from './tts.js';
@@ -787,6 +788,229 @@ export function renderPluginsModalList(filterQuery) {
   });
 
   syncPluginsUI();
+}
+
+/* ---------- Fast Bilingual Conversation Search Palette ---------- */
+const convSearchIndex = new ConversationSearchIndex();
+let searchDebounceTimer = null;
+let searchIsComposing = false;
+let searchActiveIndex = 0;
+let searchRenderedItems = [];
+let searchHighlightTimer = null;
+const SEARCH_PIN_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="17" x2="12" y2="22"></line><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path></svg>';
+const SEARCH_CHAT_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>';
+
+function formatSearchDate(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  if (sameDay) {
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+  const sameYear = d.getFullYear() === now.getFullYear();
+  if (sameYear) {
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  }
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function updateSearchActiveRow(shouldScroll = false) {
+  if (!el.searchModalResults) return;
+  const rows = el.searchModalResults.querySelectorAll('.search-result-item');
+  rows.forEach((row, idx) => {
+    const isActive = idx === searchActiveIndex;
+    row.classList.toggle('is-active', isActive);
+    row.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    if (isActive && shouldScroll && typeof row.scrollIntoView === 'function') {
+      row.scrollIntoView({ block: 'nearest' });
+    }
+  });
+}
+
+function activateSearchResult(convId, msgIndex) {
+  const conv = (state.conversations || []).find((c) => c && c.id === convId);
+  if (!conv) return;
+  closeSearchModal();
+  if (isMobileScreen()) closeSidebar();
+  switchConversation(conv);
+
+  if (typeof msgIndex === 'number' && msgIndex >= 0) {
+    requestAnimationFrame(() => {
+      if (!el.threadInner) return;
+      const target = el.threadInner.querySelector(`.msg[data-msg-index="${msgIndex}"]`);
+      if (!target) return;
+      el.threadInner.querySelectorAll('.msg.is-search-target').forEach((n) => n.classList.remove('is-search-target'));
+      if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      target.classList.add('is-search-target');
+      clearTimeout(searchHighlightTimer);
+      searchHighlightTimer = setTimeout(() => {
+        target.classList.remove('is-search-target');
+      }, 1800);
+    });
+  }
+}
+
+function createSearchResultRow(item, globalIndex, terms) {
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'search-result-item' + (globalIndex === searchActiveIndex ? ' is-active' : '');
+  row.setAttribute('role', 'option');
+  row.setAttribute('aria-selected', globalIndex === searchActiveIndex ? 'true' : 'false');
+
+  const rawTitle = item.title || t('sidebar.newChatTitle');
+  const titleHtml = terms.length ? highlightSearchText(rawTitle, terms, esc) : esc(rawTitle);
+  const pinHtml = item.pinned ? `<span class="search-result-pin">${SEARCH_PIN_SVG}</span>` : '';
+  const dateStr = formatSearchDate(item.updatedAt);
+
+  let snippetHtml = '';
+  if (item.snippet) {
+    const roleLabel = item.matchedRole === 'user' ? t('searchModal.roleUser') : t('searchModal.roleAssistant');
+    snippetHtml = `<div class="search-result-snippet"><span class="search-result-role">${esc(roleLabel)}</span>${highlightSearchText(item.snippet, terms, esc)}</div>`;
+  }
+
+  row.innerHTML = `
+    <span class="search-result-icon">${SEARCH_CHAT_SVG}</span>
+    <span class="search-result-body">
+      <span class="search-result-title-row">
+        <span class="search-result-title">${titleHtml}</span>
+        ${pinHtml}
+      </span>
+      ${snippetHtml}
+    </span>
+    <span class="search-result-meta">${esc(dateStr)}</span>
+  `;
+
+  row.addEventListener('mouseenter', () => {
+    if (searchActiveIndex !== globalIndex) {
+      searchActiveIndex = globalIndex;
+      updateSearchActiveRow(false);
+    }
+  });
+  row.addEventListener('click', () => {
+    activateSearchResult(item.convId, item.matchedMsgIndex);
+  });
+
+  return row;
+}
+
+export function renderSearchResults(rawQuery = '') {
+  if (!el.searchModalResults) return;
+  const query = String(rawQuery || '').trim();
+  if (el.searchModalClear) {
+    el.searchModalClear.classList.toggle('hide', !query);
+  }
+
+  el.searchModalResults.innerHTML = '';
+  searchRenderedItems = [];
+  searchActiveIndex = 0;
+
+  if (!query) {
+    const grouped = getRecentGrouped(state.conversations, { limit: 30 });
+    const sections = [
+      { key: 'today', label: t('searchModal.groupToday'), items: grouped.today },
+      { key: 'yesterday', label: t('searchModal.groupYesterday'), items: grouped.yesterday },
+      { key: 'prev7Days', label: t('searchModal.groupPrev7Days'), items: grouped.prev7Days },
+      { key: 'earlier', label: t('searchModal.groupEarlier'), items: grouped.earlier },
+    ];
+
+    let totalRendered = 0;
+    sections.forEach((sec) => {
+      if (!sec.items.length) return;
+      const label = document.createElement('div');
+      label.className = 'search-group-label';
+      label.textContent = sec.label;
+      el.searchModalResults.appendChild(label);
+
+      sec.items.forEach((c) => {
+        const entry = {
+          convId: c.id,
+          title: c.title || '',
+          updatedAt: c.updatedAt || c.createdAt || 0,
+          pinned: Boolean(c.pinned),
+          matchedMsgIndex: -1,
+          snippet: '',
+        };
+        const idx = searchRenderedItems.length;
+        searchRenderedItems.push(entry);
+        el.searchModalResults.appendChild(createSearchResultRow(entry, idx, []));
+        totalRendered++;
+      });
+    });
+
+    if (totalRendered === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'search-modal-empty';
+      empty.textContent = t('searchModal.noChats');
+      el.searchModalResults.appendChild(empty);
+    }
+
+    if (el.searchModalFooter) {
+      el.searchModalFooter.innerHTML = `<span class="search-summary"></span><span class="search-kbd-hint">${esc(t('searchModal.kbdHint'))}</span>`;
+    }
+    return;
+  }
+
+  convSearchIndex.sync(state.conversations);
+  const { results, totalMatches, terms } = convSearchIndex.search(query, { limit: 30 });
+
+  if (!results.length) {
+    const empty = document.createElement('div');
+    empty.className = 'search-modal-empty';
+    empty.textContent = t('searchModal.noResults');
+    el.searchModalResults.appendChild(empty);
+  } else {
+    results.forEach((item, idx) => {
+      searchRenderedItems.push(item);
+      el.searchModalResults.appendChild(createSearchResultRow(item, idx, terms));
+    });
+  }
+
+  if (el.searchModalFooter) {
+    const summary = totalMatches > results.length
+      ? t('searchModal.matchSummaryCapped', { shown: results.length, total: totalMatches })
+      : (totalMatches > 0 ? t('searchModal.matchSummary', { total: totalMatches }) : '');
+    el.searchModalFooter.innerHTML = `<span class="search-summary">${esc(summary)}</span><span class="search-kbd-hint">${esc(t('searchModal.kbdHint'))}</span>`;
+  }
+}
+
+export function openSearchModal() {
+  if (!el.searchModalBackdrop) return;
+  if (document.body.classList.contains('is-gated')) return;
+  if (el.settingsModalBackdrop && !el.settingsModalBackdrop.classList.contains('hide')) {
+    closeSettingsModal();
+  }
+  convSearchIndex.sync(state.conversations);
+  if (el.searchModalInput) el.searchModalInput.value = '';
+  el.searchModalBackdrop.classList.remove('hide');
+  syncModalOpenState();
+  renderSearchResults('');
+  requestAnimationFrame(() => {
+    if (el.searchModalInput) el.searchModalInput.focus();
+  });
+}
+
+export function closeSearchModal() {
+  if (!el.searchModalBackdrop) return;
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = null;
+  el.searchModalBackdrop.classList.add('hide');
+  syncModalOpenState();
+}
+
+function scheduleSearchIndexWarmup() {
+  const run = () => {
+    if (!document.body.classList.contains('is-gated')) {
+      convSearchIndex.sync(state.conversations);
+    }
+  };
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(run, { timeout: 2000 });
+  } else {
+    setTimeout(run, 600);
+  }
 }
 
 export function syncModalOpenState() {
@@ -1773,6 +1997,7 @@ async function unlockAndHydrateWorkspace(modelsList) {
 
   renderThread();
   syncSend();
+  scheduleSearchIndexWarmup();
   requestAnimationFrame(() => {
     autoGrow();
     if (el.input && !isMobileScreen()) {
@@ -1858,6 +2083,8 @@ function initEventListeners() {
 
   if (el.logout) {
     el.logout.addEventListener('click', () => {
+      closeSearchModal();
+      convSearchIndex.clear();
       closeSettingsModal();
       resetPluginsViewDom();
       abortAllSessions();
@@ -1976,6 +2203,75 @@ function initEventListeners() {
     el.fileInput.addEventListener('change', () => {
       handleIncomingFiles(el.fileInput.files);
       el.fileInput.value = '';
+    });
+  }
+
+  // Fast Conversation Search Palette triggers
+  if (el.sidebarSearchBtn) {
+    el.sidebarSearchBtn.addEventListener('click', openSearchModal);
+  }
+  if (el.searchModalClose) {
+    el.searchModalClose.addEventListener('click', closeSearchModal);
+  }
+  if (el.searchModalBackdrop) {
+    el.searchModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === el.searchModalBackdrop) closeSearchModal();
+    });
+  }
+  if (el.searchModalClear) {
+    el.searchModalClear.addEventListener('click', () => {
+      clearTimeout(searchDebounceTimer);
+      if (el.searchModalInput) {
+        el.searchModalInput.value = '';
+        renderSearchResults('');
+        el.searchModalInput.focus();
+      }
+    });
+  }
+  if (el.searchModalInput) {
+    el.searchModalInput.addEventListener('compositionstart', () => {
+      searchIsComposing = true;
+    });
+    el.searchModalInput.addEventListener('compositionend', () => {
+      searchIsComposing = false;
+      clearTimeout(searchDebounceTimer);
+      renderSearchResults(el.searchModalInput.value);
+    });
+    el.searchModalInput.addEventListener('input', () => {
+      if (searchIsComposing) return;
+      const val = el.searchModalInput.value;
+      clearTimeout(searchDebounceTimer);
+      if (!val.trim()) {
+        renderSearchResults('');
+        return;
+      }
+      searchDebounceTimer = setTimeout(() => {
+        renderSearchResults(el.searchModalInput.value);
+      }, 50);
+    });
+    el.searchModalInput.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        if (!searchRenderedItems.length) return;
+        e.preventDefault();
+        searchActiveIndex = (searchActiveIndex + 1) % searchRenderedItems.length;
+        updateSearchActiveRow(true);
+      } else if (e.key === 'ArrowUp') {
+        if (!searchRenderedItems.length) return;
+        e.preventDefault();
+        searchActiveIndex = (searchActiveIndex - 1 + searchRenderedItems.length) % searchRenderedItems.length;
+        updateSearchActiveRow(true);
+      } else if (e.key === 'Enter' && !searchIsComposing) {
+        e.preventDefault();
+        if (searchDebounceTimer) {
+          clearTimeout(searchDebounceTimer);
+          searchDebounceTimer = null;
+          renderSearchResults(el.searchModalInput.value);
+        }
+        const picked = searchRenderedItems[searchActiveIndex];
+        if (picked) {
+          activateSearchResult(picked.convId, picked.matchedMsgIndex);
+        }
+      }
     });
   }
 
@@ -2173,6 +2469,9 @@ function initEventListeners() {
     }
     syncModelCapabilities();
     syncSettingsTtsVoiceOptions(state.ttsModel || 'browser', state.ttsVoice);
+    if (el.searchModalBackdrop && !el.searchModalBackdrop.classList.contains('hide')) {
+      renderSearchResults(el.searchModalInput ? el.searchModalInput.value : '');
+    }
   });
 
   // Lightbox close listeners
@@ -2183,8 +2482,19 @@ function initEventListeners() {
     });
   }
   window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key && e.key.toLowerCase() === 'k') {
+      if (document.body.classList.contains('is-gated')) return;
+      e.preventDefault();
+      if (el.searchModalBackdrop && !el.searchModalBackdrop.classList.contains('hide')) {
+        closeSearchModal();
+      } else {
+        openSearchModal();
+      }
+      return;
+    }
     if (e.key === 'Escape') {
       if (el.lightbox && !el.lightbox.classList.contains('hide')) closeLightbox();
+      else if (el.searchModalBackdrop && !el.searchModalBackdrop.classList.contains('hide')) closeSearchModal();
       else if (el.settingsModalBackdrop && !el.settingsModalBackdrop.classList.contains('hide')) closeSettingsModal();
       else if (el.shareModal && el.shareModal.classList.contains('open')) {
         import('./share.js').then(({ closeShareModal }) => closeShareModal());

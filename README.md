@@ -33,7 +33,7 @@
 * **Voice Input & Read-Aloud**: Tap once to dictate with a clean live waveform bar, or listen to any reply using cloud voices or your browser's built-in speech.
 * **Images, Documents & Code Uploads**: Drag and drop images, PDFs, Word, PowerPoint, Excel, and code files into any conversation.
 * **Custom Instructions & Memory**: Set your preferred writing style and let the assistant remember key details across chats. Review, edit, or clear memories anytime in Settings.
-* **Clean, Effortless Workspace**: Organize chats with collapsible **Pinned** and **Recents** sections, adjust thinking depth with a simple slider, expand or collapse reasoning and tool steps, let conversations auto-name after the first turn, auto-summarize very long threads, and switch freely between chats while replies keep generating.
+* **Clean, Effortless Workspace**: Organize chats with collapsible **Pinned** and **Recents** sections, search past titles and messages instantly (`Ctrl+K` / `⌘K` or the sidebar search icon) and jump straight to the matching reply, adjust thinking depth with a simple slider, expand or collapse reasoning and tool steps, let conversations auto-name after the first turn, auto-summarize very long threads, and switch freely between chats while replies keep generating.
 * **One-Click Conversation Sharing**: Publish clean share links with custom expiration dates and rich preview cards for WeChat, Telegram, and X. Anyone with the link can read or import the chat into their own ZenChat.
 * **OpenAI-Compatible API Access**: Create dedicated API keys in the Admin Console to connect external apps (such as Claude Code, Codex, Cursor, or OpenAI SDKs) using `https://<your-domain>/v1`.
 * **Private & Multi-User Ready**: Your chat history stays on your own device, and your API keys stay on the server. Use `/admin.html` to create, disable, or revoke user passcodes and API keys.
@@ -116,7 +116,7 @@ For system architecture, API details, and contributor guidelines, see [design/ar
 4. **语音听写与朗读**：单击开启极简波形语音输入；支持云端拟真音色或浏览器本地语音朗读回复。
 5. **图片、文档与代码上传**：支持拖拽上传图片、PDF、Word、PowerPoint、Excel 以及各类代码文件。
 6. **个性化设定与长期记忆**：自定义回答偏好，AI 可跨对话记住常用背景，并支持在设置中随时查看、修改或清空。
-7. **简洁顺手的对话体验**：侧边栏支持可折叠的「置顶」与「最近」分组；支持滑块调节思考强度、展开/折叠思考与工具步骤、首轮自动生成标题、长对话自动摘要，并可在生成期间自由切换其他对话。
+7. **简洁顺手的对话体验**：侧边栏支持可折叠的「置顶」与「最近」分组；支持点击侧边栏顶栏搜索图标（或按 `Ctrl+K` / `⌘K`）秒级检索历史标题与消息并直接跳转至匹配段落；支持滑块调节思考强度、展开/折叠思考与工具步骤、首轮自动生成标题、长对话自动摘要，并可在生成期间自由切换其他对话。
 8. **一键分享对话**：将任意问答发布为在线网页链接，自选有效期并自动生成微信、Telegram、X 预览卡片，对方可直接浏览或一键导入自己的 ZenChat。
 9. **兼容 OpenAI 接口接入**：可在管理后台签发专用 API 密钥，供 Claude Code、Codex、Cursor 或 OpenAI SDK 等外部工具通过 `https://<你的域名>/v1` 调用。
 10. **隐私与多用户管理**：聊天记录保存在本地浏览器，API 密钥仅存放在服务端；通过 `/admin.html` 随时创建、停用或删除访问口令与 API 密钥。

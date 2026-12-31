@@ -1,7 +1,7 @@
 // js/state.js
 // Centralized state, DOM element selectors, LocalStorage keys, and core utilities.
 
-export const APP_VERSION = '2.37.2';
+export const APP_VERSION = '2.38.0';
 export const DEFAULT_ASR_MODEL = 'qwen/qwen-audio-3.1-asr-flash';
 
 export const LS = {
@@ -42,11 +42,20 @@ export const el = {
   sidebar: $('sidebar'),
   sidebarResizer: $('sidebar-resizer'),
   sidebarBackdrop: $('sidebar-backdrop'),
+  sidebarSearchBtn: $('sidebar-search-btn'),
   sidebarToggle: $('sidebar-toggle'),
   burger: $('burger'),
   newChat: $('new-chat'),
   convList: $('conv-list'),
   sidebarFooterText: $('sidebar-footer-text'),
+
+  searchModalBackdrop: $('search-modal-backdrop'),
+  searchModal: $('search-modal'),
+  searchModalInput: $('search-modal-input'),
+  searchModalClear: $('search-modal-clear'),
+  searchModalClose: $('search-modal-close'),
+  searchModalResults: $('search-modal-results'),
+  searchModalFooter: $('search-modal-footer'),
 
   model: $('model'),
   modelPickerWrap: $('model-picker-wrap'),
