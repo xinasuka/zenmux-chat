@@ -949,6 +949,7 @@ export function renderSearchResults(rawQuery = '') {
 
     if (el.searchModalFooter) {
       el.searchModalFooter.innerHTML = `<span class="search-summary"></span><span class="search-kbd-hint">${esc(t('searchModal.kbdHint'))}</span>`;
+      el.searchModalFooter.classList.add('is-empty-mobile');
     }
     return;
   }
@@ -973,6 +974,16 @@ export function renderSearchResults(rawQuery = '') {
       ? t('searchModal.matchSummaryCapped', { shown: results.length, total: totalMatches })
       : (totalMatches > 0 ? t('searchModal.matchSummary', { total: totalMatches }) : '');
     el.searchModalFooter.innerHTML = `<span class="search-summary">${esc(summary)}</span><span class="search-kbd-hint">${esc(t('searchModal.kbdHint'))}</span>`;
+    el.searchModalFooter.classList.toggle('is-empty-mobile', !summary);
+  }
+}
+
+function syncSearchViewportHeight() {
+  if (!el.searchModalBackdrop) return;
+  const vv = (typeof window !== 'undefined' && window.visualViewport) ? window.visualViewport : null;
+  const vh = vv ? vv.height : (typeof window !== 'undefined' ? window.innerHeight : 0);
+  if (vh > 0) {
+    el.searchModalBackdrop.style.setProperty('--search-vv-height', `${Math.round(vh)}px`);
   }
 }
 
@@ -982,20 +993,35 @@ export function openSearchModal() {
   if (el.settingsModalBackdrop && !el.settingsModalBackdrop.classList.contains('hide')) {
     closeSettingsModal();
   }
+  if (isMobileScreen()) {
+    closeSidebar();
+  }
   convSearchIndex.sync(state.conversations);
   if (el.searchModalInput) el.searchModalInput.value = '';
   el.searchModalBackdrop.classList.remove('hide');
   syncModalOpenState();
+  syncSearchViewportHeight();
+  if (typeof window !== 'undefined' && window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncSearchViewportHeight);
+  }
   renderSearchResults('');
-  requestAnimationFrame(() => {
-    if (el.searchModalInput) el.searchModalInput.focus();
-  });
+  if (el.searchModalInput) {
+    try {
+      el.searchModalInput.focus({ preventScroll: true });
+    } catch (_) {
+      el.searchModalInput.focus();
+    }
+  }
 }
 
 export function closeSearchModal() {
   if (!el.searchModalBackdrop) return;
   clearTimeout(searchDebounceTimer);
   searchDebounceTimer = null;
+  if (typeof window !== 'undefined' && window.visualViewport) {
+    window.visualViewport.removeEventListener('resize', syncSearchViewportHeight);
+  }
+  el.searchModalBackdrop.style.removeProperty('--search-vv-height');
   el.searchModalBackdrop.classList.add('hide');
   syncModalOpenState();
 }
@@ -2273,6 +2299,13 @@ function initEventListeners() {
         }
       }
     });
+  }
+  if (el.searchModalResults) {
+    el.searchModalResults.addEventListener('touchmove', () => {
+      if (isMobileScreen() && el.searchModalInput && document.activeElement === el.searchModalInput) {
+        el.searchModalInput.blur();
+      }
+    }, { passive: true });
   }
 
   // Dedicated Plugins Page triggers

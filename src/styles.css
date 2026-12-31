@@ -4011,13 +4011,25 @@
     background:transparent;color:var(--fg);text-align:left;
     cursor:pointer;transition:background .12s;
   }
-  .search-result-item:hover,
   .search-result-item.is-active{
     background:rgba(127,119,221,.12);
   }
-  [data-theme="light"] .search-result-item:hover,
+  .search-result-item:active{
+    background:rgba(127,119,221,.16);
+  }
   [data-theme="light"] .search-result-item.is-active{
     background:rgba(127,119,221,.1);
+  }
+  [data-theme="light"] .search-result-item:active{
+    background:rgba(127,119,221,.14);
+  }
+  @media (hover: hover) and (pointer: fine){
+    .search-result-item:hover{
+      background:rgba(127,119,221,.12);
+    }
+    [data-theme="light"] .search-result-item:hover{
+      background:rgba(127,119,221,.1);
+    }
   }
   .search-result-icon{
     width:24px;height:24px;border-radius:7px;
@@ -4081,13 +4093,44 @@
     animation:searchTargetPulse 1.8s ease-out forwards;
   }
 
-  @media (max-width: 640px){
+  @media (hover: none), (max-width: 768px){
+    .search-result-item.is-active{
+      background:transparent;
+    }
+    [data-theme="light"] .search-result-item.is-active{
+      background:transparent;
+    }
+    .search-result-item.is-active .search-result-icon{
+      color:var(--fg-dim);
+    }
+    .search-result-item:active{
+      background:rgba(127,119,221,.16);
+    }
+  }
+
+  @media (max-width: 768px){
     .search-modal-backdrop{
-      padding:10px;
-      padding-top:max(10px,env(safe-area-inset-top));
+      align-items:flex-start !important;
+      justify-content:center !important;
+      padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom)) !important;
     }
     .search-modal{
-      max-height:84dvh;border-radius:14px;
+      width:100% !important;
+      max-width:100% !important;
+      max-height:calc(var(--search-vv-height, 100dvh) - max(20px, env(safe-area-inset-top) + env(safe-area-inset-bottom))) !important;
+      border-radius:14px !important;
+    }
+    .search-modal-input{
+      font-size:16px;
+    }
+    .search-modal-results{
+      -webkit-overflow-scrolling:touch;
+      overscroll-behavior:contain;
+    }
+    .search-result-item{
+      min-height:44px;
+      padding:10px 10px;
     }
     .search-kbd-hint{display:none}
+    .search-modal-footer.is-empty-mobile{display:none}
   }
