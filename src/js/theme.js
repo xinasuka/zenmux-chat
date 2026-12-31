@@ -29,12 +29,8 @@ export function applyTheme(mode) {
 
   if (isLight) {
     document.documentElement.setAttribute('data-theme', 'light');
-    if (el.themeIconSun) el.themeIconSun.style.display = 'none';
-    if (el.themeIconMoon) el.themeIconMoon.style.display = 'block';
   } else {
     document.documentElement.removeAttribute('data-theme');
-    if (el.themeIconSun) el.themeIconSun.style.display = 'block';
-    if (el.themeIconMoon) el.themeIconMoon.style.display = 'none';
   }
 
   state.themeMode = validMode;
@@ -55,19 +51,9 @@ export function initTheme(onToast) {
   applyTheme(savedMode);
 
   if (window.matchMedia) {
-    window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => {
+    window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
       if (state.themeMode === 'auto') {
         applyTheme('auto');
-      }
-    });
-  }
-
-  if (el.themeToggle) {
-    el.themeToggle.addEventListener('click', () => {
-      const nextTheme = state.theme === 'light' ? 'dark' : 'light';
-      applyTheme(nextTheme);
-      if (onToast) {
-        onToast(nextTheme === 'light' ? '已切换至浅色外观' : '已切换至深色外观', 'info');
       }
     });
   }

@@ -1,6 +1,6 @@
 {
   "name": "zenmux-chat",
-  "version": "2.36.1",
+  "version": "2.36.2",
   "private": true,
   "description": "A high-performance, serverless personal AI chat workstation powered by ZenMux and Tencent Cloud EdgeOne Pages.",
   "license": "Apache-2.0",
@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "python3 -m http.server 8088",
     "build": "node scripts/build.js",
+    "verify": "node scripts/verify.js",
     "preview": "python3 -m http.server 8088 -d dist",
     "bump": "node scripts/bump.js",
     "cap:sync": "npm run build && npx cap sync android",

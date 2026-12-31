@@ -796,10 +796,6 @@
   #burger:hover{background:var(--bg-elev);color:var(--fg);border-color:var(--accent)}
   #burger svg{display:block;pointer-events:none}
 
-  #theme-toggle{
-    display:flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;
-  }
-
   .sidebar-backdrop{
     position:fixed;inset:0;background:rgba(0,0,0,.6);
     backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
@@ -830,6 +826,7 @@
       background:var(--bg);
     }
     #burger{order:1;flex:0 0 auto;display:flex}
+    .topbar-back-btn{order:2;margin-right:auto}
     .model-picker-wrap{order:2;flex:1 1 0%;min-width:0;max-width:none}
     .model-picker-wrap.open{z-index:1500}
     .model-picker-backdrop{

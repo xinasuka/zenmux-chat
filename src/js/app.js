@@ -163,21 +163,24 @@ function saveCurrentDraft() {
   }
 }
 
+function resetPluginsViewDom() {
+  if (state.activeView !== 'plugins') return;
+  state.activeView = 'chat';
+  const mainEl = el.main || (typeof document !== 'undefined' ? document.getElementById('main') : null);
+  if (mainEl) mainEl.classList.remove('view-plugins');
+  if (el.pluginsView) el.pluginsView.classList.add('hide');
+  if (el.pluginsBackBtn) el.pluginsBackBtn.classList.add('hide');
+  if (el.modelPickerWrap) el.modelPickerWrap.classList.remove('hide');
+  if (el.pluginsBtn) el.pluginsBtn.classList.remove('is-current');
+}
+
 export function switchConversation(targetConv) {
   if (!targetConv) return;
   if (state.currentId && state.currentId !== targetConv.id) {
     saveCurrentDraft();
     detachSessionDom(state.currentId);
   }
-  if (state.activeView === 'plugins') {
-    state.activeView = 'chat';
-    const mainEl = el.main || (typeof document !== 'undefined' ? document.getElementById('main') : null);
-    if (mainEl) mainEl.classList.remove('view-plugins');
-    if (el.pluginsView) el.pluginsView.classList.add('hide');
-    if (el.pluginsBackBtn) el.pluginsBackBtn.classList.add('hide');
-    if (el.modelPickerWrap) el.modelPickerWrap.classList.remove('hide');
-    if (el.pluginsBtn) el.pluginsBtn.classList.remove('is-current');
-  }
+  resetPluginsViewDom();
   state.currentId = targetConv.id;
   state.currentConv = targetConv;
   state.unreadDoneIds.delete(targetConv.id);
@@ -1396,15 +1399,7 @@ export function createNewConversation() {
     state.conversations.unshift(c);
     state.currentId = c.id;
     state.currentConv = c;
-    if (state.activeView === 'plugins') {
-      state.activeView = 'chat';
-      const mainEl = el.main || (typeof document !== 'undefined' ? document.getElementById('main') : null);
-      if (mainEl) mainEl.classList.remove('view-plugins');
-      if (el.pluginsView) el.pluginsView.classList.add('hide');
-      if (el.pluginsBackBtn) el.pluginsBackBtn.classList.add('hide');
-      if (el.modelPickerWrap) el.modelPickerWrap.classList.remove('hide');
-      if (el.pluginsBtn) el.pluginsBtn.classList.remove('is-current');
-    }
+    resetPluginsViewDom();
     localStorage.setItem(LS.cur, c.id);
     if (el.input) {
       el.input.value = '';
@@ -1858,6 +1853,7 @@ function initEventListeners() {
   if (el.logout) {
     el.logout.addEventListener('click', () => {
       closeSettingsModal();
+      resetPluginsViewDom();
       abortAllSessions();
       state.drafts.clear();
       state.unreadDoneIds.clear();

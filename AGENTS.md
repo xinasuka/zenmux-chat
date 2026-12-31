@@ -53,11 +53,8 @@ Every commit message must follow Conventional Commits and explicitly contain the
 ### 3.2 Pre-Implementation Simulation
 - Before modifying production files in `edge-functions/` or `src/js/`, write and run a standalone simulation script in `scratch/` to verify upstream API response schemas, status codes, and edge-case behaviors against real payloads.
 
-### 3.3 Syntax Verification Gate
-- Run `node --check` across all JavaScript files under `middleware.js`, `agents/`, `cloud-functions/`, `edge-functions/`, `scripts/`, and `src/` before staging:
-  ```bash
-  find middleware.js agents cloud-functions edge-functions scripts src -name '*.js' -type f -print0 | xargs -0 -n1 sh -c 'node --check "$1" || exit 1' _
-  ```
+### 3.3 Automated Static Integrity & Boot Verification Gate
+- Run `npm run verify` before every commit. It validates syntax (`node --check`), relative import/export integrity, `state.js` DOM ID integrity against `src/index.html`, `zh`/`en` i18n parity and reference resolution, `esbuild` compilation with zero warnings, `initApp()` boot execution without runtime `ReferenceError`s, and zero emojis in tracked markdown docs.
 
 ---
 

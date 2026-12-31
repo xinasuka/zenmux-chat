@@ -301,7 +301,7 @@ ZenMux acts as the universal intelligence plane, normalizing diverse upstream AP
 - **Micro-Engine Architecture**: Zero-dependency, sub-10KB reactive localization engine supporting real-time runtime toggling between Simplified Chinese (`zh-CN`) and English (`en-US`).
 - **Declarative DOM Hydration & English Baseline**: Directives (`data-i18n*`) update in-place without page reload. Static HTML maintains an English compile-time baseline with pre-login Gate localization to eliminate untranslated flash (FOUC).
 - **Strict Tool Contract Invariance**: Programmatic LLM tool calling schemas (`PluginRegistry.getAll()`) remain strictly 100% English to preserve model reasoning reliability, while UI indicators and citations adapt dynamically via `languagechange` events.
-- **Symmetric Key Parity Gate**: Enforces 100% parity across all 405 keys (plus 11 pure-English tool contracts) validated by `scratch/test_i18n.js`.
+- **Symmetric Key Parity Gate**: Enforces 100% parity across all 407 keys (plus 11 pure-English tool contracts) validated by `scratch/test_i18n.js`.
 
 ### 5.5 Native OS Share Sheet & Dynamic Action Hierarchy (`js/share.js`)
 - **Platform-Adaptive Invocation**:

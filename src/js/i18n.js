@@ -348,6 +348,7 @@ export const TRANSLATIONS = {
       placeholder: '输入访问口令…',
       btn: '验证并进入',
       emptyToken: '请输入访问口令',
+      invalidKey: '未提供有效的用户访问口令',
     },
     updateBanner: {
       title: '发现新版本',
@@ -420,6 +421,7 @@ export const TRANSLATIONS = {
       clearAll: '清空选择',
       selectedBadge: '已选 {selected} / {total} 轮交互',
       drawerHint: '点击上方任意对话即可自由选入或移出分享内容。',
+      toggleDyad: '点击切换此轮对话选择状态',
       retentionLabel: '保留策略',
       ttl7d: '7 天有效 (推荐)',
       ttl14d: '14 天有效',
@@ -802,6 +804,7 @@ export const TRANSLATIONS = {
       placeholder: 'Enter access token...',
       btn: 'Verify & Enter',
       emptyToken: 'Please enter an access token',
+      invalidKey: 'Missing or invalid access token',
     },
     updateBanner: {
       title: 'New version available',
@@ -874,6 +877,7 @@ export const TRANSLATIONS = {
       clearAll: 'Clear Selection',
       selectedBadge: '{selected} / {total} turns selected',
       drawerHint: 'Click any message turn above to toggle inclusion.',
+      toggleDyad: 'Click to include or exclude this turn',
       retentionLabel: 'Retention Policy',
       ttl7d: '7 Days (Recommended)',
       ttl14d: '14 Days',
