@@ -1,7 +1,7 @@
 // js/state.js
 // Centralized state, DOM element selectors, LocalStorage keys, and core utilities.
 
-export const APP_VERSION = '2.41.1';
+export const APP_VERSION = '2.41.2';
 export const DEFAULT_ASR_MODEL = 'qwen/qwen-audio-3.1-asr-flash';
 
 export const LS = {

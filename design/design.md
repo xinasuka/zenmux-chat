@@ -1759,7 +1759,7 @@ To prevent visual confusion between adjacent action buttons in the share result 
 
 ---
 
-## 19. Platform Evolution Addendum (v2.22.16 – v2.41.0)
+## 19. Platform Evolution Addendum (v2.22.16 – v2.41.2)
 
 ### 19.1 Tiered EdgeOne Upstream Timeouts (`EDGE_TIMEOUTS` & `upstreamFetch`)
 - Centralized `EDGE_TIMEOUTS` in `edge-functions/api/_auth.js`:
@@ -1944,7 +1944,7 @@ sequenceDiagram
 - **Theme-Aware Accent Tokens (`v2.39.4`)**: Introduced `--accent-rgb` (`127,119,221` dark, `204,120,92` light), replacing all 39 hardcoded dark-mode `rgba(127,119,221,...)` and `rgba(108,140,255,...)` declarations across `src/styles.css` so `#composer:focus-within` and every glow/ring/highlight adapts cleanly across themes.
 - **Sidebar & Think Pill Refinements (`v2.39.2` – `v2.39.6`)**: Shortened `settings.saveSettings` to `Save` / `保存`, removed `scroll-behavior: smooth` from `#thread` for instant chat switching, scoped mobile `.conv-btn.conv-more-btn` (`...`) strictly to `@media (max-width: 768px)` while keeping desktop hover-reveal actions (`display: none` until `:hover`), raised `.param-picker-label` / `#composer .param-picker-btn` `line-height` to `1.35` to stop descender clipping, synced `Think` pill `btn.title` to active level descriptions (strictly without mutating observed `sel.title`), and upgraded `scripts/verify.js` Gate 5 to execute `initApp()`, `initParamPickers()`, `initSettingsPickers()`, and `syncEffort()` against hydrated `src/index.html` DOM nodes under a spec-accurate `MutationObserver` infinite-loop detector.
 
-### 19.15 Cloud Code Sandbox & Downloadable File Artifact Pipeline (`v2.40.1` – `v2.41.0`)
+### 19.15 Cloud Code Sandbox & Downloadable File Artifact Pipeline (`v2.40.1` – `v2.41.2`)
 - **Edge Configuration (`../edgeone.json`)**: Added dedicated `agents.sandbox.timeout: 300` while keeping `agents.timeout: 1800` and `agents.idleTimeout: 300` intact for the BYOK proxy.
 - **Zero-GB-s Edge Gate & Out-of-Band Auth (`../middleware.js`, `../edge-functions/api/_auth.js`, `../edge-functions/api/internal/verify-token.js`)**:
   - Extended `middleware.js` `config.matcher` to `['/v1/chat/completions', '/api/plugins/sandbox']`, rejecting unauthenticated sandbox requests with `401` at the edge and injecting deterministic `sbx_<sha256[:16]>` `Makers-Conversation-Id` values (or preserving valid caller-supplied IDs for sticky per-conversation VMs).
@@ -1960,3 +1960,12 @@ sequenceDiagram
 - **File Artifact Card UI & Shared Badges (`../src/js/ui.js`, `../src/styles.css`, `../src/js/i18n.js`, `../src/js/share.js`)**:
   - `createArtifactsElement()` renders inline image previews (click to lightbox) and minimalist download cards (format badge, filename, byte size, one-click Blob download) with dark/light/mobile responsiveness.
   - Shared static HTML snapshots (`share.js`) display compact read-only `.share-artifact-pill` metadata badges without embedding multi-MB binary payloads.
+- **Quota Metering, Lifecycle Semantics & Sliding Renewal (`v2.41.1` – `v2.41.2`)**:
+  - Verified against EdgeOne Makers official documentation: Sandbox Total Memory Time is metered as `Memory (GB) x Runtime (seconds)` against the `100,000 GB-s/month` Free Edition quota. Leaving a 4 GB VM alive idle drains `4 GB-s/s`, so static `timeout: 3600` burns ~14,400 GB-s per session (~6–7 sessions/month) whereas `timeout: 300` burns ~1,200 GB-s (~83 short sessions/month).
+  - `agents.sandbox.timeout` is a **hard lifetime** rather than an idle timer: once reached, EdgeOne recycles the VM, and the next request carrying the same `Makers-Conversation-Id` cold-boots (~10s) a completely clean VM sharing no filesystem or installed-package state with the previous instance. Exported deliverables remain safe permanently in client IndexedDB `artifacts`.
+  - Instance controls confirmed on `context.sandbox`: `getInfo()` returns `{ instanceId, expiresAt }`, and `extendTimeout(seconds)` accepts positive integer **seconds** (unlike upstream E2B JS `setTimeout(ms)`). `sandbox.js` implements threshold-gated renewal: after workspace preparation, it inspects `expiresAt` (parsing ISO strings, Unix seconds, or Unix ms) and calls `await sandbox.extendTimeout(300)` **only when `< 180s` remain**, preventing TTL stacking during rapid calls while keeping active multi-turn sessions alive.
+- **E2B Exit Normalization, Quiet LLM Error Routing & SSE Hardening (`v2.41.1` – `v2.41.2`)**:
+  - `runSandboxCommand()` catches `CommandExitError` across `err`, `err.result`, `err.cause`, and exit-code message patterns, returning HTTP `200 { ok: true, exitCode, stdout, stderr }` and preserving Step 3 cleanup and artifact export.
+  - `code_sandbox` defines `silentErrorToast: true` and forwards combined `error — detail` straight to the LLM (logging via `console.warn`), allowing silent self-healing without jarring bottom toast notifications.
+  - `edge-functions/api/chat.js` polls SSE heartbeats on a sub-interval (`Math.max(10, Math.min(3000, Math.floor(intervalMs / 3)))`) with `10s` silence threshold to eliminate `24s` aliasing gaps and omits the forbidden HTTP/2 `Connection: keep-alive` header.
+  - `src/js/chat.js` emits `tool_calls` deltas in `pump()` to show clean `"Writing script…"` / `"正在编写脚本…"` progress without raw byte counts, retries pre-first-byte transient network drops once (`400ms`), and cleans up lingering `running` steps on error.

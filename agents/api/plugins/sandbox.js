@@ -27,6 +27,8 @@ const MAX_OUTPUT_FILE_ARGS = 10;
 const DEFAULT_EXEC_TIMEOUT_SEC = 60;
 const MIN_EXEC_TIMEOUT_SEC = 5;
 const MAX_EXEC_TIMEOUT_SEC = 120;
+const SANDBOX_RENEW_THRESHOLD_MS = 180 * 1000;
+const SANDBOX_RENEW_SECONDS = 300;
 
 const PROBE_START_MARKER = '___ZEN_PROBE_START___';
 const PROBE_END_MARKER = '___ZEN_PROBE_END___';
@@ -299,6 +301,62 @@ function normalizeCmdResult(res) {
   };
 }
 
+function parseExpiresAtMs(raw) {
+  if (raw == null || raw === '') return null;
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    if (raw > 1e12) return raw;
+    if (raw > 1e9) return raw * 1000;
+    return null;
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+      return parseExpiresAtMs(Number(trimmed));
+    }
+    const parsed = Date.parse(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (raw instanceof Date) {
+    const ms = raw.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
+
+async function readSandboxInfoSafe(sandbox) {
+  if (!sandbox || typeof sandbox.getInfo !== 'function') return null;
+  try {
+    return await sandbox.getInfo();
+  } catch (_) {
+    return null;
+  }
+}
+
+async function maybeExtendSandboxTimeout(sandbox) {
+  if (!sandbox || typeof sandbox.getInfo !== 'function') return null;
+  try {
+    const info = await sandbox.getInfo();
+    if (!info || typeof info !== 'object') return null;
+    const rawExp = info.expiresAt !== undefined ? info.expiresAt : info.expires_at;
+    const expMs = parseExpiresAtMs(rawExp);
+    if (expMs === null) return { extended: false, expiresAt: rawExp || null, remainingSec: null };
+    const remainingMs = expMs - Date.now();
+    const remainingSec = Math.round(remainingMs / 1000);
+    if (remainingMs < SANDBOX_RENEW_THRESHOLD_MS && typeof sandbox.extendTimeout === 'function') {
+      // EdgeOne Makers extendTimeout() expects positive integer SECONDS (not milliseconds).
+      const renewed = await sandbox.extendTimeout(SANDBOX_RENEW_SECONDS);
+      const nextExp = (renewed && typeof renewed === 'object')
+        ? (renewed.expiresAt !== undefined ? renewed.expiresAt : renewed.expires_at)
+        : rawExp;
+      return { extended: true, expiresAt: nextExp || null, remainingSec };
+    }
+    return { extended: false, expiresAt: rawExp || null, remainingSec };
+  } catch (_) {
+    return null;
+  }
+}
+
 function extractCommandExitError(err) {
   if (!err || typeof err !== 'object') return null;
   if (typeof err.exitCode === 'number' || typeof err.exit_code === 'number') {
@@ -307,6 +365,24 @@ function extractCommandExitError(err) {
   if (err.result && typeof err.result === 'object'
     && (typeof err.result.exitCode === 'number' || typeof err.result.exit_code === 'number')) {
     return normalizeCmdResult(err.result);
+  }
+  if (err.cause && typeof err.cause === 'object'
+    && (typeof err.cause.exitCode === 'number' || typeof err.cause.exit_code === 'number')) {
+    const norm = normalizeCmdResult(err.cause);
+    return {
+      exitCode: norm.exitCode,
+      stdout: err.stdout !== undefined ? String(err.stdout) : norm.stdout,
+      stderr: err.stderr !== undefined ? String(err.stderr) : norm.stderr,
+    };
+  }
+  const msg = typeof err.message === 'string' ? err.message : '';
+  const m = msg.match(/command\s+(?:exited|failed)\s+with\s+(?:exit\s+)?(?:code|status)\s+(\d+)/i);
+  if (m) {
+    return {
+      exitCode: Number(m[1]),
+      stdout: err.stdout == null ? '' : String(err.stdout),
+      stderr: err.stderr == null ? msg : String(err.stderr),
+    };
   }
   return null;
 }
@@ -761,6 +837,11 @@ async function handleProbe(context, body, runtimeShape) {
     };
   }
 
+  const sandboxInfo = await readSandboxInfoSafe(context && context.sandbox);
+  if (sandboxInfo) {
+    response.sandboxInfo = sandboxInfo;
+  }
+
   return json(response, 200);
 }
 
@@ -830,6 +911,9 @@ async function handleExec(context, body, runtimeShape) {
       detail: truncateText(preNorm.stderr || preNorm.stdout, 2048).text,
     }, 500);
   }
+
+  // Keep active multi-turn sessions warm without stacking TTL on rapid consecutive calls.
+  await maybeExtendSandboxTimeout(context && context.sandbox);
 
   // 2. Execute script in /home/user with bounded timeout.
   const runCmd = `${langSpec.bin} ${scriptPath}`;
@@ -909,10 +993,16 @@ export async function onRequestPost(context) {
     }
     return json({ ok: false, error: `Unsupported action "${action}". Expected "probe" or "exec".` }, 400);
   } catch (fatalErr) {
+    const parts = [];
+    if (fatalErr && fatalErr.name) parts.push(String(fatalErr.name));
+    if (fatalErr && fatalErr.message) parts.push(String(fatalErr.message));
+    if (fatalErr && fatalErr.cause && fatalErr.cause.message) {
+      parts.push(`cause: ${String(fatalErr.cause.message)}`);
+    }
     return json({
       ok: false,
       error: 'Sandbox endpoint internal error.',
-      detail: String(fatalErr && fatalErr.message ? fatalErr.message : fatalErr),
+      detail: parts.length ? parts.join(': ') : String(fatalErr),
     }, 500);
   }
 }

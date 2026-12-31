@@ -1,4 +1,4 @@
-import { el, state, isConvBusy, uid, esc, formatSize, hasReasoning } from './state.js';
+import { el, state, isConvBusy, uid, esc, hasReasoning } from './state.js';
 import { ZenMuxDB } from './db.js';
 import { PluginRegistry } from './plugins.js';
 import { MemoryStore } from './memory.js';
@@ -580,17 +580,16 @@ export async function executeAssistantStream(userMsg, options = {}) {
             const fnName = toolCalls[0].function.name;
             const pluginObj = PluginRegistry.getByToolName(fnName);
             const pLabel = pluginObj ? (PluginRegistry.getPluginName(pluginObj) || fnName) : fnName;
-            const argStr = toolCalls[0].function.arguments || '';
-            const argBytes = argStr ? new TextEncoder().encode(argStr).byteLength : 0;
-            const activeLabel = config.lang === 'en' ? `Preparing ${pLabel}` : `正在生成 ${pLabel} 参数`;
-            const query = argBytes > 0 ? formatSize(argBytes) : '';
+            const activeLabel = fnName === 'code_sandbox'
+              ? (config.lang === 'en' ? 'Writing script…' : '正在编写脚本…')
+              : (config.lang === 'en' ? `Preparing ${pLabel}…` : `正在准备 ${pLabel}…`);
             ensureThinkClock();
             if (!session.preparingToolStep) {
               session.preparingToolStep = pushToolStep({
                 iconKey: fnName === 'code_sandbox' ? 'sandbox' : 'tool',
                 activeLabel,
                 doneLabel: activeLabel,
-                query,
+                query: '',
                 status: 'running',
                 meta: '',
                 _preparing: true,
@@ -598,7 +597,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
             } else {
               session.preparingToolStep.activeLabel = activeLabel;
               session.preparingToolStep.doneLabel = activeLabel;
-              session.preparingToolStep.query = query;
+              session.preparingToolStep.query = '';
             }
           }
           if (lastUsage) session.capturedUsage = lastUsage;
@@ -803,7 +802,10 @@ export async function executeAssistantStream(userMsg, options = {}) {
             succeeded = true;
           } catch (err) {
             failed = true;
-            toast(config.lang === 'en' ? `Plugin [${pName}] notice: ${err.message || 'Execution failed'}` : `插件【${pName}】提示: ${err.message || '调用失败'}`, 'info');
+            console.warn('[Plugin Error]', fnName, err);
+            if (!plugin.silentErrorToast) {
+              toast(config.lang === 'en' ? `Plugin [${pName}] notice: ${err.message || 'Execution failed'}` : `插件【${pName}】提示: ${err.message || '调用失败'}`, 'info');
+            }
             pluginResult = { error: err.message };
           }
           if (session.deleted) return;

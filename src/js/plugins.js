@@ -943,6 +943,7 @@ const ALL_PLUGINS = [
       en: 'Run Python, Node.js, or Bash in an isolated cloud Linux VM to analyze uploaded files and generate downloadable PDF, DOCX, XLSX, PPTX, and charts'
     },
     defaultEnabled: false,
+    silentErrorToast: true,
     toolSchema: {
       type: 'function',
       function: {
@@ -1013,7 +1014,8 @@ const ALL_PLUGINS = [
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j || j.ok === false) {
-        throw new Error((j && j.error) || ('HTTP ' + res.status));
+        const errMsg = [j && j.error, j && j.detail].filter(Boolean).join(' — ') || ('HTTP ' + res.status);
+        throw new Error(errMsg);
       }
 
       if (payload.input_files && payload.input_files.length && typeof opts.markSandboxInputsMounted === 'function') {
@@ -1069,6 +1071,7 @@ const ALL_PLUGINS = [
     },
     formatToolResult(data) {
       if (!data) return 'Sandbox execution returned no data.';
+      if (data.error) return `Sandbox execution error: ${data.error}`;
       const parts = [
         `Exit Code: ${data.exitCode} (${data.durationMs || 0}ms, runtime: ${data.language || 'python'})`,
       ];
