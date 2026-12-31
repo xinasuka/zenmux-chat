@@ -737,11 +737,14 @@ export function renderPluginsModalList(filterQuery) {
   }
 
   filtered.forEach((plugin) => {
-    const isChecked = PluginRegistry.isEnabled(plugin.id);
+    const isDisabled = Boolean(plugin.disabled);
+    const isChecked = !isDisabled && PluginRegistry.isEnabled(plugin.id);
     const card = document.createElement('div');
-    card.className = `plugin-card ${isChecked ? 'active' : ''}`;
+    card.className = `plugin-card ${isChecked ? 'active' : ''}${isDisabled ? ' is-disabled' : ''}`;
     const name = PluginRegistry.getPluginName(plugin);
     const desc = PluginRegistry.getPluginDescription(plugin);
+    const statusBadge = isDisabled ? `<span class="plugin-status-badge">${esc(t('pluginsPage.disabledBadge'))}</span>` : '';
+    const switchTitle = isDisabled ? t('pluginsPage.disabledTooltip') : (state.lang === 'en' ? 'Toggle this plugin' : '开启/关闭此插件');
     card.innerHTML = `
       <div class="plugin-card-left">
         <div class="plugin-icon-box">${plugin.icon}</div>
@@ -749,12 +752,13 @@ export function renderPluginsModalList(filterQuery) {
           <div class="plugin-title-row">
             <span class="plugin-name">${esc(name)}</span>
             <span class="plugin-provider">${esc(plugin.provider || '')}</span>
+            ${statusBadge}
           </div>
           <div class="plugin-desc">${esc(desc)}</div>
         </div>
       </div>
-      <label class="plugin-switch" title="${state.lang === 'en' ? 'Toggle this plugin' : '开启/关闭此插件'}">
-        <input type="checkbox" data-plugin-id="${plugin.id}" ${isChecked ? 'checked' : ''}>
+      <label class="plugin-switch" title="${esc(switchTitle)}">
+        <input type="checkbox" data-plugin-id="${plugin.id}" ${isChecked ? 'checked' : ''} ${isDisabled ? 'disabled' : ''}>
         <span class="plugin-switch-slider"></span>
       </label>
     `;
@@ -762,12 +766,14 @@ export function renderPluginsModalList(filterQuery) {
     const checkbox = card.querySelector('input[type="checkbox"]');
     if (checkbox) {
       checkbox.addEventListener('change', (e) => {
+        if (isDisabled) return;
         PluginRegistry.toggle(plugin.id, e.target.checked);
         card.classList.toggle('active', e.target.checked);
         syncPluginsUI();
       });
     }
     card.addEventListener('click', (e) => {
+      if (isDisabled) return;
       if (e.target && e.target.closest && e.target.closest('.plugin-switch')) return;
       if (checkbox) {
         checkbox.checked = !checkbox.checked;
@@ -1995,7 +2001,9 @@ function initEventListeners() {
   }
   if (el.pluginsEnableAll) {
     el.pluginsEnableAll.addEventListener('click', () => {
-      PluginRegistry.getAll().forEach((p) => PluginRegistry.toggle(p.id, true));
+      PluginRegistry.getAll().forEach((p) => {
+        if (!p.disabled) PluginRegistry.toggle(p.id, true);
+      });
       renderPluginsModalList();
     });
   }

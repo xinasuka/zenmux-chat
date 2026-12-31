@@ -168,114 +168,6 @@ const ALL_PLUGINS = [
     }
   },
   {
-    id: 'wsa_fetch',
-    name: { zh: '元宝网页解析', en: 'Yuanbao Web Fetch' },
-    provider: 'Tencent WSA',
-    category: 'search',
-    icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><circle cx="11.5" cy="14.5" r="2.5"></circle><line x1="13.5" y1="16.5" x2="15.5" y2="18.5"></line></svg>`,
-    description: {
-      zh: '腾讯云元宝网页解析 (WSA FetchBasic)，抓取网页与在线 PDF 正文 Markdown、表格、图片链接及子链',
-      en: 'Tencent Cloud Yuanbao Web Fetch (WSA FetchBasic) for full-text Markdown, tables, images, links, and online PDF parsing'
-    },
-    defaultEnabled: false,
-    cachePolicy: {
-      ttlMs: 24 * 60 * 60 * 1000,
-      includeSearchDepth: false,
-      isCacheable: (d) => Boolean(d && typeof d.content === 'string' && d.content.trim().length > 0),
-    },
-    toolSchema: {
-      type: 'function',
-      function: {
-        name: 'wsa_fetch',
-        description: 'Fetch and parse a webpage or online PDF into clean Markdown (including tables, figures, optional image URLs, and hyperlinks) via Tencent Cloud Yuanbao Web Fetch (WSA FetchBasic). Especially strong for Chinese sites, official documentation, and online PDF documents.',
-        parameters: {
-          type: 'object',
-          properties: {
-            url: {
-              type: 'string',
-              description: 'The complete HTTP/HTTPS URL of the webpage or PDF to fetch and parse (max 2048 characters).'
-            },
-            need_images: {
-              type: 'boolean',
-              description: 'Whether to return extracted image URLs from the target page (default false).'
-            },
-            need_links: {
-              type: 'boolean',
-              description: 'Whether to return extracted hyperlinks from the target page (default false).'
-            }
-          },
-          required: ['url']
-        }
-      }
-    },
-    async execute(args, token) {
-      const targetUrl = (args && args.url) ? String(args.url).trim() : '';
-      const body = { url: targetUrl };
-      if (args && args.need_images !== undefined) body.need_images = Boolean(args.need_images);
-      if (args && args.need_links !== undefined) body.need_links = Boolean(args.need_links);
-
-      const res = await fetch('/api/plugins/wsa-fetch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
-        body: JSON.stringify(body)
-      });
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok || (j && j.error)) {
-        throw new Error((j && j.error) || ('HTTP ' + res.status));
-      }
-      return {
-        url: j.url || targetUrl,
-        title: j.title || targetUrl,
-        site: j.site || '',
-        publishTime: j.publishTime || '',
-        content: typeof j.content === 'string' ? j.content : '',
-        length: j.length || (j.content ? j.content.length : 0),
-        pics: Array.isArray(j.pics) ? j.pics : [],
-        links: Array.isArray(j.links) ? j.links : [],
-        httpStatusCode: typeof j.httpStatusCode === 'number' ? j.httpStatusCode : 200
-      };
-    },
-    formatToolResult(data) {
-      if (!data || !data.content) return 'Failed to extract valid content via Yuanbao Web Fetch.';
-      const siteLabel = data.site || getHostname(data.url);
-      const metaLines = [
-        `Title: ${data.title}${siteLabel ? ` (${siteLabel})` : ''}`,
-        `URL: ${data.url}`,
-      ];
-      if (data.publishTime) metaLines.push(`Published: ${data.publishTime}`);
-      const parts = [
-        'Here is the full content parsed via Tencent Cloud Yuanbao Web Fetch (WSA FetchBasic):',
-        metaLines.join('\n'),
-        `Markdown Content:\n${data.content}`,
-      ];
-      if (Array.isArray(data.pics) && data.pics.length) {
-        parts.push(`Image URLs (${data.pics.length}):\n${data.pics.map((u) => `- ${u}`).join('\n')}`);
-      }
-      if (Array.isArray(data.links) && data.links.length) {
-        parts.push(`Extracted Links (${data.links.length}):\n${data.links.map((u) => `- ${u}`).join('\n')}`);
-      }
-      parts.push('Please provide an in-depth analysis, summary, or response based on the above content.');
-      return parts.join('\n\n');
-    },
-    formatCoTMarker(args, data) {
-      const url = (data && data.url) || (args && args.url) || '';
-      const title = (data && data.title) || url;
-      const charCount = (data && data.length) ? data.length : ((data && data.content) ? data.content.length : 0);
-      if (state && state.lang === 'en') {
-        return `\n\n> ✦ **Yuanbao Web Fetch**: [${title}](${url}) (${charCount} characters)\n\n`;
-      }
-      return `\n\n> ✦ **元宝网页解析**：[${title}](${url}) (共 ${charCount} 字符)\n\n`;
-    },
-    getSources(data) {
-      if (!data || !data.url) return [];
-      return [{
-        title: data.title || data.url,
-        url: data.url,
-        snippet: data.content ? data.content.slice(0, 150) : ''
-      }];
-    }
-  },
-  {
     id: 'web_extract',
     name: { zh: '深度网页抓取', en: 'Deep Web Extract' },
     provider: 'Firecrawl v2',
@@ -1012,6 +904,115 @@ const ALL_PLUGINS = [
     getSources() {
       return [];
     }
+  },
+  {
+    id: 'wsa_fetch',
+    name: { zh: '元宝网页解析', en: 'Yuanbao Web Fetch' },
+    provider: 'Tencent WSA',
+    category: 'search',
+    icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><circle cx="11.5" cy="14.5" r="2.5"></circle><line x1="13.5" y1="16.5" x2="15.5" y2="18.5"></line></svg>`,
+    description: {
+      zh: '腾讯云元宝网页解析 (WSA FetchBasic)，抓取网页与在线 PDF 正文 Markdown、表格、图片链接及子链',
+      en: 'Tencent Cloud Yuanbao Web Fetch (WSA FetchBasic) for full-text Markdown, tables, images, links, and online PDF parsing'
+    },
+    defaultEnabled: false,
+    disabled: true,
+    cachePolicy: {
+      ttlMs: 24 * 60 * 60 * 1000,
+      includeSearchDepth: false,
+      isCacheable: (d) => Boolean(d && typeof d.content === 'string' && d.content.trim().length > 0),
+    },
+    toolSchema: {
+      type: 'function',
+      function: {
+        name: 'wsa_fetch',
+        description: 'Fetch and parse a webpage or online PDF into clean Markdown (including tables, figures, optional image URLs, and hyperlinks) via Tencent Cloud Yuanbao Web Fetch (WSA FetchBasic). Especially strong for Chinese sites, official documentation, and online PDF documents.',
+        parameters: {
+          type: 'object',
+          properties: {
+            url: {
+              type: 'string',
+              description: 'The complete HTTP/HTTPS URL of the webpage or PDF to fetch and parse (max 2048 characters).'
+            },
+            need_images: {
+              type: 'boolean',
+              description: 'Whether to return extracted image URLs from the target page (default false).'
+            },
+            need_links: {
+              type: 'boolean',
+              description: 'Whether to return extracted hyperlinks from the target page (default false).'
+            }
+          },
+          required: ['url']
+        }
+      }
+    },
+    async execute(args, token) {
+      const targetUrl = (args && args.url) ? String(args.url).trim() : '';
+      const body = { url: targetUrl };
+      if (args && args.need_images !== undefined) body.need_images = Boolean(args.need_images);
+      if (args && args.need_links !== undefined) body.need_links = Boolean(args.need_links);
+
+      const res = await fetch('/api/plugins/wsa-fetch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
+        body: JSON.stringify(body)
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || (j && j.error)) {
+        throw new Error((j && j.error) || ('HTTP ' + res.status));
+      }
+      return {
+        url: j.url || targetUrl,
+        title: j.title || targetUrl,
+        site: j.site || '',
+        publishTime: j.publishTime || '',
+        content: typeof j.content === 'string' ? j.content : '',
+        length: j.length || (j.content ? j.content.length : 0),
+        pics: Array.isArray(j.pics) ? j.pics : [],
+        links: Array.isArray(j.links) ? j.links : [],
+        httpStatusCode: typeof j.httpStatusCode === 'number' ? j.httpStatusCode : 200
+      };
+    },
+    formatToolResult(data) {
+      if (!data || !data.content) return 'Failed to extract valid content via Yuanbao Web Fetch.';
+      const siteLabel = data.site || getHostname(data.url);
+      const metaLines = [
+        `Title: ${data.title}${siteLabel ? ` (${siteLabel})` : ''}`,
+        `URL: ${data.url}`,
+      ];
+      if (data.publishTime) metaLines.push(`Published: ${data.publishTime}`);
+      const parts = [
+        'Here is the full content parsed via Tencent Cloud Yuanbao Web Fetch (WSA FetchBasic):',
+        metaLines.join('\n'),
+        `Markdown Content:\n${data.content}`,
+      ];
+      if (Array.isArray(data.pics) && data.pics.length) {
+        parts.push(`Image URLs (${data.pics.length}):\n${data.pics.map((u) => `- ${u}`).join('\n')}`);
+      }
+      if (Array.isArray(data.links) && data.links.length) {
+        parts.push(`Extracted Links (${data.links.length}):\n${data.links.map((u) => `- ${u}`).join('\n')}`);
+      }
+      parts.push('Please provide an in-depth analysis, summary, or response based on the above content.');
+      return parts.join('\n\n');
+    },
+    formatCoTMarker(args, data) {
+      const url = (data && data.url) || (args && args.url) || '';
+      const title = (data && data.title) || url;
+      const charCount = (data && data.length) ? data.length : ((data && data.content) ? data.content.length : 0);
+      if (state && state.lang === 'en') {
+        return `\n\n> ✦ **Yuanbao Web Fetch**: [${title}](${url}) (${charCount} characters)\n\n`;
+      }
+      return `\n\n> ✦ **元宝网页解析**：[${title}](${url}) (共 ${charCount} 字符)\n\n`;
+    },
+    getSources(data) {
+      if (!data || !data.url) return [];
+      return [{
+        title: data.title || data.url,
+        url: data.url,
+        snippet: data.content ? data.content.slice(0, 150) : ''
+      }];
+    }
   }
 ];
 
@@ -1148,16 +1149,17 @@ function runInlineSandboxedCode(codeToRun, timeoutMs = 2500) {
 
 export class PluginRegistry {
   static getActiveSet() {
+    const disabledIds = new Set(ALL_PLUGINS.filter((p) => p.disabled).map((p) => p.id));
     try {
       const raw = localStorage.getItem(LS_ACTIVE_PLUGINS);
       if (raw) {
         const arr = JSON.parse(raw);
-        if (Array.isArray(arr)) return new Set(arr);
+        if (Array.isArray(arr)) return new Set(arr.filter((id) => !disabledIds.has(id)));
       }
     } catch (e) { }
 
     // 默认启用 web_search, web_extract 和 code_eval
-    return new Set(ALL_PLUGINS.filter((p) => p.defaultEnabled).map((p) => p.id));
+    return new Set(ALL_PLUGINS.filter((p) => p.defaultEnabled && !p.disabled).map((p) => p.id));
   }
 
   static saveActiveSet(set) {
@@ -1167,11 +1169,13 @@ export class PluginRegistry {
   }
 
   static isEnabled(id) {
+    if (ALL_PLUGINS.find((p) => p.id === id)?.disabled) return false;
     const set = this.getActiveSet();
     return set.has(id);
   }
 
   static toggle(id, enabled) {
+    if (ALL_PLUGINS.find((p) => p.id === id)?.disabled) return;
     const set = this.getActiveSet();
     if (enabled) set.add(id);
     else set.delete(id);
@@ -1184,11 +1188,11 @@ export class PluginRegistry {
 
   static getActivePlugins() {
     const set = this.getActiveSet();
-    return ALL_PLUGINS.filter((p) => set.has(p.id));
+    return ALL_PLUGINS.filter((p) => !p.disabled && set.has(p.id));
   }
 
   static getActiveCount() {
-    return this.getActiveSet().size;
+    return this.getActivePlugins().length;
   }
 
   static getPluginName(plugin) {

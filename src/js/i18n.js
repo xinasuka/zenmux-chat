@@ -231,6 +231,8 @@ export const TRANSLATIONS = {
       searchPlaceholder: '筛选插件或提供方...',
       emptySearch: '未找到匹配的插件',
       imageModeNotice: '当前为生图模型；扩展插件仅在文本对话模型中生效，但你仍可在此预先配置。',
+      disabledBadge: '未开通',
+      disabledTooltip: '服务暂未开通，暂不可启用',
     },
     settings: {
       title: '偏好设置',
@@ -687,6 +689,8 @@ export const TRANSLATIONS = {
       searchPlaceholder: 'Filter plugins or providers...',
       emptySearch: 'No matching plugins found',
       imageModeNotice: 'You are using an image model; plugins apply to chat models, and changes here will take effect when chatting.',
+      disabledBadge: 'Inactive',
+      disabledTooltip: 'Service not activated yet',
     },
     settings: {
       title: 'Preferences',

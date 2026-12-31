@@ -2645,6 +2645,12 @@
   .plugin-card.active{
     border-color:rgba(127,119,221,.35);
   }
+  .plugin-card.is-disabled{
+    opacity:.56;cursor:not-allowed;
+  }
+  .plugin-card.is-disabled:hover{
+    border-color:var(--card-border);background:var(--card-item-bg);
+  }
 
   .plugin-card-left{
     display:flex;align-items:flex-start;gap:10px;min-width:0;
@@ -2670,6 +2676,10 @@
     font-size:10.5px;color:var(--fg-faint);background:var(--bg-elev);border:1px solid var(--line-soft);
     padding:1px 5px;border-radius:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
   }
+  .plugin-status-badge{
+    font-size:10.5px;color:var(--fg-faint);background:var(--bg-elev);border:1px dashed var(--line);
+    padding:1px 6px;border-radius:4px;
+  }
   .plugin-desc{
     font-size:12px;color:var(--fg-dim);line-height:1.45;
   }
@@ -2692,6 +2702,9 @@
   }
   .plugin-switch input:checked + .plugin-switch-slider:before{
     transform:translateX(16px);
+  }
+  .plugin-card.is-disabled .plugin-switch-slider{
+    cursor:not-allowed;opacity:.7;
   }
 
   /* ---------- In-Situ Session Share Mode & Selection Overlay ---------- */

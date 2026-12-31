@@ -24,7 +24,6 @@
 * **Modular Plugin & Tool Ecosystem**: Toggle specialized tools dynamically:
   - **Live Web Search** (AnySearch)
   - **Yuanbao Search** (Tencent Cloud WSA SearchPro real-time web retrieval)
-  - **Yuanbao Web Fetch** (Tencent Cloud WSA FetchBasic for full-text Markdown, tables, images, links, and online PDF parsing)
   - **Deep Web Extraction** (Firecrawl v2 for dynamic React and SPA sites)
   - **Semantic Scholar** (200M+ academic papers and citation graph)
   - **OpenAlex Knowledge Base** (250M+ global scientific works, DOI and open-access PDFs)
@@ -34,6 +33,7 @@
   - **GitHub Explorer** (Repository metrics, releases, issues, and trending discovery)
   - **Global Financial Market** (CoinGecko crypto, global fiat exchange rates, and US stock quotes)
   - **Code & Math Sandbox** (In-browser isolated sandbox for exact arithmetic, compound calculations, and algorithmic verification)
+  - **Yuanbao Web Fetch** (Tencent Cloud WSA FetchBasic for full-text Markdown, tables, images, links, and online PDF parsing; inactive by default until the sub-service is activated in the console)
 * **Native Image Generation Studio**: Choose image-capable models (e.g. gpt-image-2, FLUX) to morph the interface into an image creation studio with custom aspect ratios (1:1, 3:2, 2:3), rendering quality, transparent PNG backgrounds, and zero-cloud-trace IndexedDB local persistence.
 * **Personalized Custom Instructions**: Tell the AI your background, favorite writing style, or preferred format so it automatically follows your preferences in every conversation.
 * **Smart Long-Term Memory**: The AI remembers your enduring habits, ongoing projects, and background across conversations. You can easily review, click to modify, or clear your memories at any time in Settings.
@@ -109,7 +109,6 @@ git clone https://github.com/xinasuka/zenmux-chat.git
 2. **可插拔插件工具库**：支持随心开启或关闭专属扩展工具：
    - **实时全网搜索** (AnySearch)
    - **元宝搜索** (腾讯云 WSA SearchPro 高质量中文与全网实时搜索)
-   - **元宝网页解析** (腾讯云 WSA FetchBasic 解析网页与在线 PDF 正文 Markdown、表格、图片与子链)
    - **深度网页抓取** (Firecrawl v2 解析 React/SPA 动态站点)
    - **Semantic Scholar 文献检索** (检索 2 亿+ 论文与引用)
    - **OpenAlex 学术智库** (检索 2.5 亿+ 全球开放科研作品与 DOI)
@@ -119,6 +118,7 @@ git clone https://github.com/xinasuka/zenmux-chat.git
    - **GitHub 开源探索** (GitHub REST API 探索热门榜单、Star、Release 与技术栈)
    - **全球金融市场** (CoinGecko 加密货币、全球法定汇率换算与美股实时行情)
    - **代码与数学沙盒** (浏览器隔离沙盒免 Key 零延迟运行 JavaScript，验证高精度算术与算法推导)
+   - **元宝网页解析** (腾讯云 WSA FetchBasic 解析网页与在线 PDF 正文 Markdown、表格、图片与子链；默认未启用，待控制台开通对应子服务后开放)
 3. **原生生图创作工作台**：切换至具有生图能力的大模型（如 gpt-image-2、FLUX）时，输入控制台自适应展开比例尺寸（1:1、3:2、2:3）、精度画质与透明背景设置；图片以二进制 Blob 原生持久化在浏览器 IndexedDB 中，秒开加载且完全不留云端存储痕迹。
 4. **个性化设定 (Custom Instructions)**：告诉 AI 你的身份背景、常用偏好或期望的回答风格，AI 在每次对话中都会自动遵循。
 5. **智能长期记忆 (Long-Term Memory)**：AI 会在聊天中自动记住关于你的重要习惯和背景，跨会话持续生效。你可以在设置中随时查看、点击直接修改或清空所有记忆。
