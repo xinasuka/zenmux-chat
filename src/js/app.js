@@ -780,6 +780,18 @@ export function renderPluginsModalList(filterQuery) {
   syncPluginsUI();
 }
 
+export function syncModalOpenState() {
+  const isOpen = !!document.querySelector('.modal-backdrop:not(.hide)');
+  document.body.classList.toggle('has-modal-open', isOpen);
+}
+
+export function syncLangPillsUI(lang = state.lang) {
+  if (el.langPillZh) el.langPillZh.classList.toggle('active', lang === 'zh');
+  if (el.langPillEn) el.langPillEn.classList.toggle('active', lang === 'en');
+  if (el.gateLangZh) el.gateLangZh.classList.toggle('active', lang === 'zh');
+  if (el.gateLangEn) el.gateLangEn.classList.toggle('active', lang === 'en');
+}
+
 export function setActiveView(view = 'chat') {
   const next = view === 'plugins' ? 'plugins' : 'chat';
   state.activeView = next;
