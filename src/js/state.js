@@ -1,7 +1,7 @@
 // js/state.js
 // Centralized state, DOM element selectors, LocalStorage keys, and core utilities.
 
-export const APP_VERSION = '2.35.1';
+export const APP_VERSION = '2.36.0';
 export const DEFAULT_ASR_MODEL = 'qwen/qwen-audio-3.1-asr-flash';
 
 export const LS = {
@@ -19,6 +19,8 @@ export const LS = {
   memoryList: 'zm.memory.list',
   memoryEnabled: 'zm.memory.enabled',
   sidebarWidth: 'zm.sidebar.width',
+  sidebarPinnedCollapsed: 'zm.sidebar.pinnedCollapsed',
+  sidebarRecentsCollapsed: 'zm.sidebar.recentsCollapsed',
   imageSize: 'zm.image.size',
   imageQuality: 'zm.image.quality',
   imageBackground: 'zm.image.background',
@@ -95,10 +97,13 @@ export const el = {
   attachmentsTray: $('composer-attachments'),
   dropOverlay: $('drop-overlay'),
 
-  pluginsModal: $('plugins-modal'),
-  pluginsModalBackdrop: $('plugins-modal-backdrop'),
+  main: $('main'),
+  pluginsView: $('plugins-view'),
+  pluginsBackBtn: $('plugins-back-btn'),
+  pluginsSearchInput: $('plugins-search-input'),
+  pluginsSearchClear: $('plugins-search-clear'),
+  pluginsImgNotice: $('plugins-img-notice'),
   pluginsList: $('plugins-list'),
-  pluginsClose: $('plugins-close'),
   pluginsEnableAll: $('plugins-enable-all'),
   pluginsDisableAll: $('plugins-disable-all'),
 
@@ -182,6 +187,11 @@ export const state = {
   activeSessions: new Map(),
   unreadDoneIds: new Set(),
   drafts: new Map(),
+  activeView: 'chat',
+  sidebarSections: {
+    pinnedCollapsed: getStorageItem(LS.sidebarPinnedCollapsed) === '1',
+    recentsCollapsed: getStorageItem(LS.sidebarRecentsCollapsed) === '1',
+  },
 };
 
 export function getActiveSession(convId = state.currentId) {

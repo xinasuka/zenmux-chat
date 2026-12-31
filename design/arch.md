@@ -139,8 +139,10 @@ The deployment and compute topology is partitioned into two complementary server
   - Expanding reveals a borderless vertical hairline timeline rail (`22px × 22px` centered gutters, `10.5px` connector axis) featuring distinct monochrome per-tool icons, inline argument chips, cached/result badges, and collapsible nested `<details class="trace-thought-details">` `Thought` (`思考`) steps (collapsed by default, tracked in `session.expandedThoughts`).
   - Streaming updates apply persistent in-place DOM patching (`updateActivityTraceElement` + `session.mountedTraceEl` / `session.mountedTextEl`) to eliminate rAF flicker and dropped clicks.
   - Moves `Sources` out from above the answer into a compact bottom-right `.msg-sources-pill` cluster (overlapping deterministic domain monograms) beside the action toolbar, toggling `.msg-sources-drawer` on demand.
-- **Sidebar Navigation & Lean Pill Composer (`src/index.html`, `src/styles.css`, `src/js/ui.js`, `src/js/app.js`)**:
-  - Replaces the boxed `+ New Chat` sidebar header and composer `#plugins-btn` pill with a borderless `<nav id="sidebar-nav">` housing icon-prefixed `New chat` and `Plugins` (with right-aligned active count badge; auto-closes mobile drawer before opening `#plugins-modal`; dims subtly via `.is-muted` rather than vanishing in image-gen mode).
+- **Sidebar Navigation, Dedicated Plugins Page & Lean Pill Composer (`src/index.html`, `src/styles.css`, `src/js/ui.js`, `src/js/app.js`)**:
+  - Replaces the boxed `+ New Chat` sidebar header and composer `#plugins-btn` pill with a borderless `<nav id="sidebar-nav">` housing icon-prefixed `New chat` and `Plugins` (with right-aligned active count badge; auto-closes mobile drawer and routes to the dedicated in-app `#plugins-view` 2-column workspace page with quick filter and image-mode notice, preserving background streaming sessions; dims subtly via `.is-muted` rather than vanishing in image-gen mode).
+  - Groups sidebar conversations into collapsible `Pinned` and `Recents` sections persisted via `localStorage`, with per-conversation pin/unpin controls synced to IndexedDB.
+  - Locks `#burger`, `.model-picker-btn`, `#plugins-back-btn`, and `#settings-btn` to a uniform `34px` topbar height across desktop and mobile.
   - Desktop composer adopts a single-row rounded pill (`border-radius: 26px`: `Attach` · `Input` · chevron-free `Think` pill · `Voice` · circular `↑` `Send`/`Stop`), while mobile uses a borderless 2-row card (`Input` on top; `Attach` left, `Think` / `Voice` / circular `Send`/`Stop` right, with right-anchored slider popover).
 
 ### 3.3 Static Edge Distribution (`/dist`)
@@ -299,7 +301,7 @@ ZenMux acts as the universal intelligence plane, normalizing diverse upstream AP
 - **Micro-Engine Architecture**: Zero-dependency, sub-10KB reactive localization engine supporting real-time runtime toggling between Simplified Chinese (`zh-CN`) and English (`en-US`).
 - **Declarative DOM Hydration & English Baseline**: Directives (`data-i18n*`) update in-place without page reload. Static HTML maintains an English compile-time baseline with pre-login Gate localization to eliminate untranslated flash (FOUC).
 - **Strict Tool Contract Invariance**: Programmatic LLM tool calling schemas (`PluginRegistry.getAll()`) remain strictly 100% English to preserve model reasoning reliability, while UI indicators and citations adapt dynamically via `languagechange` events.
-- **Symmetric Key Parity Gate**: Enforces 100% parity across all 397 keys (plus 11 pure-English tool contracts) validated by `scratch/test_i18n.js`.
+- **Symmetric Key Parity Gate**: Enforces 100% parity across all 405 keys (plus 11 pure-English tool contracts) validated by `scratch/test_i18n.js`.
 
 ### 5.5 Native OS Share Sheet & Dynamic Action Hierarchy (`js/share.js`)
 - **Platform-Adaptive Invocation**:

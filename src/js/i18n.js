@@ -40,6 +40,10 @@ export const TRANSLATIONS = {
       doubleClickToRename: '双击可修改标题',
       rename: '重命名',
       deleteTooltip: '删除对话',
+      pinnedSection: '已置顶',
+      recentsSection: '最近对话',
+      pin: '置顶对话',
+      unpin: '取消置顶',
     },
     topbar: {
       modelPickerTitle: '选择模型',
@@ -221,6 +225,12 @@ export const TRANSLATIONS = {
       enableAll: '全部启用',
       disableAll: '全部关闭',
       closeTooltip: '关闭 (Esc)',
+    },
+    pluginsPage: {
+      backToChat: '返回对话',
+      searchPlaceholder: '筛选插件或提供方...',
+      emptySearch: '未找到匹配的插件',
+      imageModeNotice: '当前为生图模型；扩展插件仅在文本对话模型中生效，但你仍可在此预先配置。',
     },
     settings: {
       title: '偏好设置',
@@ -484,6 +494,10 @@ export const TRANSLATIONS = {
       doubleClickToRename: 'Double-click to rename',
       rename: 'Rename',
       deleteTooltip: 'Delete chat',
+      pinnedSection: 'Pinned',
+      recentsSection: 'Recents',
+      pin: 'Pin chat',
+      unpin: 'Unpin chat',
     },
     topbar: {
       modelPickerTitle: 'Select Model',
@@ -665,6 +679,12 @@ export const TRANSLATIONS = {
       enableAll: 'Enable All',
       disableAll: 'Disable All',
       closeTooltip: 'Close (Esc)',
+    },
+    pluginsPage: {
+      backToChat: 'Back to chat',
+      searchPlaceholder: 'Filter plugins or providers...',
+      emptySearch: 'No matching plugins found',
+      imageModeNotice: 'You are using an image model; plugins apply to chat models, and changes here will take effect when chatting.',
     },
     settings: {
       title: 'Preferences',

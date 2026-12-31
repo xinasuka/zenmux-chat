@@ -169,6 +169,15 @@ export function switchConversation(targetConv) {
     saveCurrentDraft();
     detachSessionDom(state.currentId);
   }
+  if (state.activeView === 'plugins') {
+    state.activeView = 'chat';
+    const mainEl = el.main || (typeof document !== 'undefined' ? document.getElementById('main') : null);
+    if (mainEl) mainEl.classList.remove('view-plugins');
+    if (el.pluginsView) el.pluginsView.classList.add('hide');
+    if (el.pluginsBackBtn) el.pluginsBackBtn.classList.add('hide');
+    if (el.modelPickerWrap) el.modelPickerWrap.classList.remove('hide');
+    if (el.pluginsBtn) el.pluginsBtn.classList.remove('is-current');
+  }
   state.currentId = targetConv.id;
   state.currentConv = targetConv;
   state.unreadDoneIds.delete(targetConv.id);
@@ -617,6 +626,9 @@ export function syncWorkstationMode(isImgGen, meta) {
   if (el.pluginsBtn) {
     el.pluginsBtn.classList.toggle('is-muted', !!isImgGen);
   }
+  if (el.pluginsImgNotice) {
+    el.pluginsImgNotice.classList.toggle('hide', !isImgGen);
+  }
 
   if (el.attachBtn) {
     el.attachBtn.style.display = isImgGen ? 'none' : '';
@@ -689,12 +701,39 @@ export function syncPluginsUI() {
   }
 }
 
-export function renderPluginsModalList() {
+export function renderPluginsModalList(filterQuery) {
   if (!el.pluginsList) return;
+  const query = typeof filterQuery === 'string'
+    ? filterQuery
+    : ((el.pluginsSearchInput && el.pluginsSearchInput.value) || '');
+  const q = query.trim().toLowerCase();
+
+  if (el.pluginsSearchClear) {
+    el.pluginsSearchClear.classList.toggle('hide', !q);
+  }
+
   const all = PluginRegistry.getAll();
+  const filtered = all.filter((plugin) => {
+    if (!q) return true;
+    const name = PluginRegistry.getPluginName(plugin).toLowerCase();
+    const desc = PluginRegistry.getPluginDescription(plugin).toLowerCase();
+    const provider = String(plugin.provider || '').toLowerCase();
+    const id = String(plugin.id || '').toLowerCase();
+    return name.includes(q) || desc.includes(q) || provider.includes(q) || id.includes(q);
+  });
+
   el.pluginsList.innerHTML = '';
 
-  all.forEach((plugin) => {
+  if (filtered.length === 0) {
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'plugins-empty';
+    emptyEl.textContent = t('pluginsPage.emptySearch');
+    el.pluginsList.appendChild(emptyEl);
+    syncPluginsUI();
+    return;
+  }
+
+  filtered.forEach((plugin) => {
     const isChecked = PluginRegistry.isEnabled(plugin.id);
     const card = document.createElement('div');
     card.className = `plugin-card ${isChecked ? 'active' : ''}`;
@@ -721,11 +760,19 @@ export function renderPluginsModalList() {
     if (checkbox) {
       checkbox.addEventListener('change', (e) => {
         PluginRegistry.toggle(plugin.id, e.target.checked);
-        if (e.target.checked) card.classList.add('active');
-        else card.classList.remove('active');
+        card.classList.toggle('active', e.target.checked);
         syncPluginsUI();
       });
     }
+    card.addEventListener('click', (e) => {
+      if (e.target && e.target.closest && e.target.closest('.plugin-switch')) return;
+      if (checkbox) {
+        checkbox.checked = !checkbox.checked;
+        PluginRegistry.toggle(plugin.id, checkbox.checked);
+        card.classList.toggle('active', checkbox.checked);
+        syncPluginsUI();
+      }
+    });
 
     el.pluginsList.appendChild(card);
   });
@@ -733,28 +780,41 @@ export function renderPluginsModalList() {
   syncPluginsUI();
 }
 
-export function syncModalOpenState() {
-  const isOpen = !!document.querySelector('.modal-backdrop:not(.hide)');
-  document.body.classList.toggle('has-modal-open', isOpen);
+export function setActiveView(view = 'chat') {
+  const next = view === 'plugins' ? 'plugins' : 'chat';
+  state.activeView = next;
+  const isPlugins = next === 'plugins';
+
+  const mainEl = el.main || (typeof document !== 'undefined' ? document.getElementById('main') : null);
+  if (mainEl) mainEl.classList.toggle('view-plugins', isPlugins);
+  if (el.pluginsView) el.pluginsView.classList.toggle('hide', !isPlugins);
+  if (el.pluginsBackBtn) el.pluginsBackBtn.classList.toggle('hide', !isPlugins);
+  if (el.modelPickerWrap) el.modelPickerWrap.classList.toggle('hide', isPlugins);
+  if (el.pluginsBtn) el.pluginsBtn.classList.toggle('is-current', isPlugins);
+
+  if (isPlugins) {
+    closeModelPicker();
+    closeAllParamPickers();
+    if (el.pluginsImgNotice) el.pluginsImgNotice.classList.toggle('hide', !state.isImageMode);
+    renderPluginsModalList();
+    renderConvList();
+  } else {
+    renderConvList();
+    syncSend();
+    autoGrow();
+  }
 }
 
-export function syncLangPillsUI(lang = state.lang) {
-  if (el.langPillZh) el.langPillZh.classList.toggle('active', lang === 'zh');
-  if (el.langPillEn) el.langPillEn.classList.toggle('active', lang === 'en');
-  if (el.gateLangZh) el.gateLangZh.classList.toggle('active', lang === 'zh');
-  if (el.gateLangEn) el.gateLangEn.classList.toggle('active', lang === 'en');
+export function openPluginsPage() {
+  setActiveView('plugins');
 }
 
-export function openPluginsModal() {
-  renderPluginsModalList();
-  if (el.pluginsModalBackdrop) el.pluginsModalBackdrop.classList.remove('hide');
-  syncModalOpenState();
+export function closePluginsPage() {
+  setActiveView('chat');
 }
 
-export function closePluginsModal() {
-  if (el.pluginsModalBackdrop) el.pluginsModalBackdrop.classList.add('hide');
-  syncModalOpenState();
-}
+export const openPluginsModal = openPluginsPage;
+export const closePluginsModal = closePluginsPage;
 
 export function updateSettingsCharCount() {
   if (el.settingsInstructions && el.settingsCharCount) {
@@ -1038,18 +1098,40 @@ export function handleIncomingFiles(fileList) {
   });
 }
 
+export function togglePinConversation(c) {
+  if (!c) return;
+  c.pinned = !c.pinned;
+  c.pinnedAt = c.pinned ? Date.now() : 0;
+  if (c.pinned && state.sidebarSections && state.sidebarSections.pinnedCollapsed) {
+    state.sidebarSections.pinnedCollapsed = false;
+    if (typeof localStorage !== 'undefined') localStorage.setItem(LS.sidebarPinnedCollapsed, '0');
+  }
+  ZenMuxDB.putConversation(c);
+  renderConvList({ force: true });
+}
+
 export function renderConvList(opts = {}) {
   if (!el.convList) return;
   if (!opts.force && el.convList.querySelector('.conv-edit-input')) return;
   el.convList.innerHTML = '';
-  state.conversations.forEach((c) => {
+
+  if (!state.sidebarSections) {
+    state.sidebarSections = {
+      pinnedCollapsed: false,
+      recentsCollapsed: false,
+    };
+  }
+
+  function buildConvRow(c) {
     const row = document.createElement('div');
     const streaming = isConvBusy(c.id);
     const unread = !streaming && state.unreadDoneIds.has(c.id);
+    const isActive = state.activeView !== 'plugins' && c.id === state.currentId;
     row.className = 'conv'
-      + (c.id === state.currentId ? ' active' : '')
+      + (isActive ? ' active' : '')
       + (streaming ? ' is-streaming' : '')
-      + (unread ? ' has-unread' : '');
+      + (unread ? ' has-unread' : '')
+      + (c.pinned ? ' is-pinned' : '');
 
     let isEditing = false;
 
@@ -1071,6 +1153,18 @@ export function renderConvList(opts = {}) {
 
     const actions = document.createElement('span');
     actions.className = 'actions';
+
+    const pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'conv-btn pin' + (c.pinned ? ' is-pinned' : '');
+    const pinLabel = c.pinned ? t('sidebar.unpin') : t('sidebar.pin');
+    pinBtn.title = pinLabel;
+    pinBtn.setAttribute('aria-label', pinLabel);
+    pinBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="' + (c.pinned ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>';
+    pinBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePinConversation(c);
+    });
 
     const editBtn = document.createElement('button');
     editBtn.className = 'conv-btn edit';
@@ -1197,6 +1291,7 @@ export function renderConvList(opts = {}) {
       });
     });
 
+    actions.appendChild(pinBtn);
     actions.appendChild(editBtn);
     actions.appendChild(delBtn);
     if (statusDot) row.appendChild(statusDot);
@@ -1204,12 +1299,75 @@ export function renderConvList(opts = {}) {
     row.appendChild(actions);
 
     row.addEventListener('click', () => {
-      if (state.currentId === c.id || isEditing) return;
-      switchConversation(c);
+      if (isEditing) return;
+      if (state.activeView === 'plugins') {
+        if (state.currentId !== c.id) switchConversation(c);
+        setActiveView('chat');
+      } else if (state.currentId !== c.id) {
+        switchConversation(c);
+      }
       if (isMobileScreen()) closeSidebar();
     });
-    el.convList.appendChild(row);
-  });
+    return row;
+  }
+
+  function renderSection(sectionKey, labelText, convs, isCollapsed) {
+    const sec = document.createElement('div');
+    sec.className = 'conv-section' + (isCollapsed ? ' is-collapsed' : '');
+    sec.setAttribute('data-section', sectionKey);
+
+    const header = document.createElement('button');
+    header.type = 'button';
+    header.className = 'conv-section-header';
+    header.setAttribute('aria-expanded', String(!isCollapsed));
+
+    const title = document.createElement('span');
+    title.className = 'conv-section-title';
+    title.textContent = labelText;
+
+    const count = document.createElement('span');
+    count.className = 'conv-section-count';
+    count.textContent = String(convs.length);
+
+    const chevron = document.createElement('span');
+    chevron.className = 'conv-section-chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    chevron.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>';
+
+    header.appendChild(title);
+    header.appendChild(count);
+    header.appendChild(chevron);
+
+    const itemsWrap = document.createElement('div');
+    itemsWrap.className = 'conv-section-items';
+    convs.forEach((c) => itemsWrap.appendChild(buildConvRow(c)));
+
+    header.addEventListener('click', () => {
+      const stateKey = sectionKey === 'pinned' ? 'pinnedCollapsed' : 'recentsCollapsed';
+      const lsKey = sectionKey === 'pinned' ? LS.sidebarPinnedCollapsed : LS.sidebarRecentsCollapsed;
+      const nextCollapsed = !state.sidebarSections[stateKey];
+      state.sidebarSections[stateKey] = nextCollapsed;
+      if (typeof localStorage !== 'undefined') localStorage.setItem(lsKey, nextCollapsed ? '1' : '0');
+      sec.classList.toggle('is-collapsed', nextCollapsed);
+      header.setAttribute('aria-expanded', String(!nextCollapsed));
+    });
+
+    sec.appendChild(header);
+    sec.appendChild(itemsWrap);
+    el.convList.appendChild(sec);
+  }
+
+  const pinnedConvs = state.conversations
+    .filter((c) => Boolean(c.pinned))
+    .sort((a, b) => (b.pinnedAt || b.updatedAt || 0) - (a.pinnedAt || a.updatedAt || 0));
+  const recentConvs = state.conversations.filter((c) => !c.pinned);
+
+  if (pinnedConvs.length > 0) {
+    renderSection('pinned', t('sidebar.pinnedSection'), pinnedConvs, Boolean(state.sidebarSections.pinnedCollapsed));
+  }
+  if (recentConvs.length > 0) {
+    renderSection('recents', t('sidebar.recentsSection'), recentConvs, Boolean(state.sidebarSections.recentsCollapsed));
+  }
 }
 
 export function createNewConversation() {
@@ -1226,6 +1384,15 @@ export function createNewConversation() {
     state.conversations.unshift(c);
     state.currentId = c.id;
     state.currentConv = c;
+    if (state.activeView === 'plugins') {
+      state.activeView = 'chat';
+      const mainEl = el.main || (typeof document !== 'undefined' ? document.getElementById('main') : null);
+      if (mainEl) mainEl.classList.remove('view-plugins');
+      if (el.pluginsView) el.pluginsView.classList.add('hide');
+      if (el.pluginsBackBtn) el.pluginsBackBtn.classList.add('hide');
+      if (el.modelPickerWrap) el.modelPickerWrap.classList.remove('hide');
+      if (el.pluginsBtn) el.pluginsBtn.classList.remove('is-current');
+    }
     localStorage.setItem(LS.cur, c.id);
     if (el.input) {
       el.input.value = '';
@@ -1798,15 +1965,24 @@ function initEventListeners() {
     });
   }
 
-  // Plugins Modal triggers
+  // Dedicated Plugins Page triggers
   if (el.pluginsBtn) el.pluginsBtn.addEventListener('click', () => {
     if (isMobileScreen()) closeSidebar();
-    openPluginsModal();
+    openPluginsPage();
   });
-  if (el.pluginsClose) el.pluginsClose.addEventListener('click', closePluginsModal);
-  if (el.pluginsModalBackdrop) {
-    el.pluginsModalBackdrop.addEventListener('click', (e) => {
-      if (e.target === el.pluginsModalBackdrop) closePluginsModal();
+  if (el.pluginsBackBtn) el.pluginsBackBtn.addEventListener('click', closePluginsPage);
+  if (el.pluginsSearchInput) {
+    el.pluginsSearchInput.addEventListener('input', () => {
+      renderPluginsModalList(el.pluginsSearchInput.value);
+    });
+  }
+  if (el.pluginsSearchClear) {
+    el.pluginsSearchClear.addEventListener('click', () => {
+      if (el.pluginsSearchInput) {
+        el.pluginsSearchInput.value = '';
+        renderPluginsModalList('');
+        el.pluginsSearchInput.focus();
+      }
     });
   }
   if (el.pluginsEnableAll) {
@@ -1969,6 +2145,7 @@ function initEventListeners() {
     syncLangPillsUI();
     syncPluginsUI();
     renderPluginsModalList();
+    renderConvList();
     renderMemoryManagerUI();
     updateSettingsCharCount();
     updateSidebarFooter();
@@ -1992,10 +2169,11 @@ function initEventListeners() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (el.lightbox && !el.lightbox.classList.contains('hide')) closeLightbox();
-      if (el.pluginsModalBackdrop && !el.pluginsModalBackdrop.classList.contains('hide')) closePluginsModal();
-      if (el.settingsModalBackdrop && !el.settingsModalBackdrop.classList.contains('hide')) closeSettingsModal();
-      if (el.shareModal && el.shareModal.classList.contains('open')) {
+      else if (el.settingsModalBackdrop && !el.settingsModalBackdrop.classList.contains('hide')) closeSettingsModal();
+      else if (el.shareModal && el.shareModal.classList.contains('open')) {
         import('./share.js').then(({ closeShareModal }) => closeShareModal());
+      } else if (state.activeView === 'plugins') {
+        closePluginsPage();
       }
     }
   });
