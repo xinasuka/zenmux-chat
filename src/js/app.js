@@ -98,7 +98,18 @@ export function openSidebar() {
   }
 }
 
+function closeOpenConvActions(exceptRow = null) {
+  if (!el.convList || typeof el.convList.querySelectorAll !== 'function') return;
+  el.convList.querySelectorAll('.conv.actions-open').forEach((openRow) => {
+    if (exceptRow && openRow === exceptRow) return;
+    openRow.classList.remove('actions-open');
+    const trigger = typeof openRow.querySelector === 'function' ? openRow.querySelector('.conv-more-btn') : null;
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  });
+}
+
 export function closeSidebar() {
+  closeOpenConvActions();
   if (isMobileScreen()) {
     if (el.sidebar) el.sidebar.classList.remove('open');
     if (el.sidebarBackdrop) el.sidebarBackdrop.classList.remove('active');
@@ -1422,6 +1433,22 @@ export function renderConvList(opts = {}) {
     txt.textContent = c.title || t('sidebar.newChatTitle');
     txt.title = t('sidebar.doubleClickToRename');
 
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'conv-btn conv-more-btn';
+    const moreLabel = t('sidebar.moreActions');
+    moreBtn.title = moreLabel;
+    moreBtn.setAttribute('aria-label', moreLabel);
+    moreBtn.setAttribute('aria-expanded', 'false');
+    moreBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle></svg>';
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !row.classList.contains('actions-open');
+      closeOpenConvActions(row);
+      row.classList.toggle('actions-open', willOpen);
+      moreBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+
     const actions = document.createElement('span');
     actions.className = 'actions';
 
@@ -1434,6 +1461,7 @@ export function renderConvList(opts = {}) {
     pinBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="' + (c.pinned ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>';
     pinBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeOpenConvActions();
       togglePinConversation(c);
     });
 
@@ -1517,11 +1545,12 @@ export function renderConvList(opts = {}) {
       setTimeout(() => { input.focus(); input.select(); }, 20);
     }
 
-    editBtn.addEventListener('click', (e) => { e.stopPropagation(); startEdit(); });
+    editBtn.addEventListener('click', (e) => { e.stopPropagation(); closeOpenConvActions(); startEdit(); });
     txt.addEventListener('dblclick', (e) => { e.stopPropagation(); startEdit(); });
 
     delBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      closeOpenConvActions();
       const titleToDel = c.title || t('sidebar.newChatTitle') || '此对话';
       const streaming = isConvBusy(c.id);
       const confirmKey = streaming ? 'sidebar.deleteStreamingConfirm' : 'sidebar.deleteConfirm';
@@ -1567,10 +1596,16 @@ export function renderConvList(opts = {}) {
     actions.appendChild(delBtn);
     if (statusDot) row.appendChild(statusDot);
     row.appendChild(txt);
+    row.appendChild(moreBtn);
     row.appendChild(actions);
 
     row.addEventListener('click', () => {
       if (isEditing) return;
+      if (row.classList.contains('actions-open')) {
+        closeOpenConvActions();
+        return;
+      }
+      closeOpenConvActions();
       if (state.activeView === 'plugins') {
         if (state.currentId !== c.id) switchConversation(c);
         setActiveView('chat');
@@ -2306,6 +2341,15 @@ function initEventListeners() {
         el.searchModalInput.blur();
       }
     }, { passive: true });
+  }
+
+  // Close expanded mobile conversation action menus when tapping elsewhere
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('click', (e) => {
+      const target = e && e.target;
+      if (target && typeof target.closest === 'function' && target.closest('.conv.actions-open')) return;
+      closeOpenConvActions();
+    });
   }
 
   // Dedicated Plugins Page triggers

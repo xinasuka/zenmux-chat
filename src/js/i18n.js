@@ -44,6 +44,7 @@ export const TRANSLATIONS = {
       recentsSection: '最近',
       pin: '置顶对话',
       unpin: '取消置顶',
+      moreActions: '更多操作',
     },
     topbar: {
       modelPickerTitle: '选择模型',
@@ -358,7 +359,7 @@ export const TRANSLATIONS = {
       versionCheckFail: '检查更新失败，请稍后重试',
 
       resetSettings: '清空设定',
-      saveSettings: '保存并应用',
+      saveSettings: '保存',
       settingsSaved: '偏好设置已保存并应用',
     },
     gate: {
@@ -522,6 +523,7 @@ export const TRANSLATIONS = {
       recentsSection: 'Recents',
       pin: 'Pin chat',
       unpin: 'Unpin chat',
+      moreActions: 'More actions',
     },
     topbar: {
       modelPickerTitle: 'Select Model',
@@ -836,7 +838,7 @@ export const TRANSLATIONS = {
       versionCheckFail: 'Failed to check for updates, please try again later',
 
       resetSettings: 'Reset All',
-      saveSettings: 'Save & Apply',
+      saveSettings: 'Save',
       settingsSaved: 'Preferences saved and applied',
     },
     gate: {
