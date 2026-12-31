@@ -15,6 +15,11 @@ This document outlines the mandatory engineering standards, development lifecycl
 - Code must be terse, crystalline, and modular. Eliminate superfluous complexity without compromising semantic clarity or robustness.
 - Do not delete or refactor existing code without empirical verification of systemic impact.
 
+### 1.3 DOM Observer & Reactive Sync Invariant (Zero Feedback Loops)
+- **Strictly Forbidden — Mutating Observed Elements Inside Observer Callbacks**: Never write back to any attribute or child list watched by a `MutationObserver` inside its callback or any sync helper it invokes (for example, `syncUI()` in `initParamPickers()` or `initSettingsPickers()` must never write `sel.title`, `sel.disabled`, or mutate `sel`'s children). Per the W3C DOM specification, assigning an observed attribute queues a new `MutationObserver` microtask **even when the value is unchanged**, triggering an infinite microtask loop that freezes the browser tab (`Page Unresponsive`).
+- **One-Way Data Flow**: Reactive sync helpers must read from the observed source element and write only to separate derived UI elements (e.g., `sel` -> `btn`), never back to the observed element.
+- **Read Full Binding Scope First**: Before editing any DOM sync helper, inspect every `MutationObserver` and `addEventListener` attached to the same elements in that module.
+
 ---
 
 ## 2. Semantic Versioning & Git Commit Protocol
@@ -54,7 +59,7 @@ Every commit message must follow Conventional Commits and explicitly contain the
 - Before modifying production files in `edge-functions/` or `src/js/`, write and run a standalone simulation script in `scratch/` to verify upstream API response schemas, status codes, and edge-case behaviors against real payloads.
 
 ### 3.3 Automated Static Integrity & Boot Verification Gate
-- Run `npm run verify` before every commit. It validates syntax (`node --check`), relative import/export integrity, `state.js` DOM ID integrity against `src/index.html`, `zh`/`en` i18n parity and reference resolution, `esbuild` compilation with zero warnings, `initApp()` boot execution without runtime `ReferenceError`s, and zero emojis in tracked markdown docs.
+- Run `npm run verify` before every commit. It validates syntax (`node --check`), relative import/export integrity, `state.js` DOM ID integrity against `src/index.html`, `zh`/`en` i18n parity and reference resolution, `esbuild` compilation with zero warnings, live `initApp()` boot execution against hydrated `src/index.html` DOM nodes (executing `initParamPickers()`, `initSettingsPickers()`, and `syncEffort()` under a spec-accurate `MutationObserver` infinite-loop detector), and zero emojis in tracked markdown docs.
 
 ---
 

@@ -87,6 +87,252 @@ for (const m of stateJs.matchAll(/\$\('([^']+)'\)/g)) {
 assert.deepEqual(missingStateIds, [], `Orphaned state.js DOM IDs missing in src/index.html: ${missingStateIds.join(', ')}`);
 console.log('PASS [3/6]: All state.js DOM IDs match src/index.html.');
 
+// 4. Hydrate mock DOM from src/index.html first so state.js binds real element nodes
+const makeClassList = () => {
+  const set = new Set();
+  return {
+    add: (...ns) => ns.forEach((n) => n && set.add(n)),
+    remove: (...ns) => ns.forEach((n) => set.delete(n)),
+    toggle: (n, force) => {
+      const next = force === undefined ? !set.has(n) : !!force;
+      if (next) set.add(n); else set.delete(n);
+      return next;
+    },
+    contains: (n) => set.has(n),
+  };
+};
+
+// Spec-accurate MutationObserver loop guard: writing an observed attribute (even identical value)
+// queues a microtask callback, catching self-mutating observer feedback loops during boot and sync.
+const _moListeners = new WeakMap();
+let _moTotalFires = 0;
+let _moObservedTargets = 0;
+function notifyObservedAttr(target, attr) {
+  const store = _moListeners.get(target);
+  if (!store || !store[attr]) return;
+  for (const fn of store[attr].cbs) {
+    queueMicrotask(() => {
+      _moTotalFires++;
+      if (_moTotalFires > 20) {
+        console.error(`FAIL [5/6]: MutationObserver infinite loop detected on <${target.tagName}#${target.id || ''}> attribute "${attr}" (${_moTotalFires} fires)`);
+        process.exit(1);
+      }
+      fn([{ type: 'attributes', attributeName: attr, target }]);
+    });
+  }
+}
+
+globalThis.MutationObserver = class MockMutationObserver {
+  constructor(cb) { this._cb = cb; }
+  observe(target, opts = {}) {
+    if (!target || typeof target !== 'object') return;
+    const filter = Array.isArray(opts.attributeFilter) ? opts.attributeFilter : ['disabled', 'title'];
+    let store = _moListeners.get(target);
+    if (!store) {
+      store = {};
+      _moListeners.set(target, store);
+      _moObservedTargets++;
+    }
+    for (const attr of filter) {
+      if (!store[attr]) {
+        let cur = target[attr];
+        store[attr] = { cbs: [] };
+        Object.defineProperty(target, attr, {
+          configurable: true,
+          enumerable: true,
+          get: () => cur,
+          set: (val) => {
+            cur = val;
+            notifyObservedAttr(target, attr);
+          },
+        });
+      }
+      store[attr].cbs.push(this._cb);
+    }
+  }
+  disconnect() {}
+};
+
+const makeNode = (tag = 'div', id = '', className = '') => {
+  const attrs = {};
+  const listeners = {};
+  const classList = makeClassList();
+  String(className || '').split(/\s+/).filter(Boolean).forEach((c) => classList.add(c));
+  const node = {
+    tagName: String(tag).toUpperCase(),
+    id,
+    className: String(className || ''),
+    parentNode: null,
+    children: [],
+    options: [],
+    style: {
+      setProperty() {},
+      removeProperty() {},
+    },
+    dataset: {},
+    value: '',
+    title: '',
+    disabled: false,
+    textContent: '',
+    innerHTML: '',
+    classList,
+    get nextSibling() {
+      if (!this.parentNode) return null;
+      const idx = this.parentNode.children.indexOf(this);
+      return idx >= 0 && idx < this.parentNode.children.length - 1 ? this.parentNode.children[idx + 1] : null;
+    },
+    setAttribute(k, v) {
+      attrs[k] = String(v);
+      if (k === 'class') {
+        this.className = String(v);
+        String(v).split(/\s+/).filter(Boolean).forEach((c) => classList.add(c));
+      } else if (k === 'id') {
+        this.id = String(v);
+      }
+      if (k === 'title' || k === 'disabled') notifyObservedAttr(this, k);
+    },
+    removeAttribute(k) {
+      delete attrs[k];
+      if (k === 'title' || k === 'disabled') notifyObservedAttr(this, k);
+    },
+    getAttribute(k) {
+      if (k === 'class') return this.className;
+      return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null;
+    },
+    addEventListener(type, fn) {
+      (listeners[type] = listeners[type] || []).push(fn);
+    },
+    removeEventListener(type, fn) {
+      if (!listeners[type]) return;
+      listeners[type] = listeners[type].filter((f) => f !== fn);
+    },
+    dispatchEvent(evt) {
+      const type = evt && evt.type;
+      (listeners[type] || []).forEach((fn) => fn(evt));
+      return true;
+    },
+    appendChild(ch) {
+      if (ch && typeof ch === 'object') {
+        ch.parentNode = this;
+        this.children.push(ch);
+        if (ch.tagName === 'OPTION') this.options.push(ch);
+      }
+      return ch;
+    },
+    insertBefore(ch, ref) {
+      if (!ch || typeof ch !== 'object') return ch;
+      ch.parentNode = this;
+      const idx = ref ? this.children.indexOf(ref) : -1;
+      if (idx >= 0) this.children.splice(idx, 0, ch);
+      else this.children.push(ch);
+      return ch;
+    },
+    removeChild(ch) {
+      const idx = this.children.indexOf(ch);
+      if (idx >= 0) this.children.splice(idx, 1);
+      return ch;
+    },
+    contains(other) {
+      if (other === this) return true;
+      return this.children.some((c) => c === other || (typeof c.contains === 'function' && c.contains(other)));
+    },
+    closest() { return null; },
+    getBoundingClientRect() { return { top: 0, left: 0, right: 120, bottom: 34, width: 120, height: 34 }; },
+    querySelector(sel) {
+      if (sel && sel.startsWith('.')) {
+        const cls = sel.slice(1);
+        for (const ch of this.children) {
+          if (ch.classList && ch.classList.contains(cls)) return ch;
+          const nested = ch.querySelector ? ch.querySelector(sel) : null;
+          if (nested) return nested;
+        }
+      }
+      return null;
+    },
+    querySelectorAll(sel) {
+      const out = [];
+      if (sel && sel.startsWith('.')) {
+        const cls = sel.slice(1);
+        const walk = (n) => {
+          for (const ch of n.children || []) {
+            if (ch.classList && ch.classList.contains(cls)) out.push(ch);
+            walk(ch);
+          }
+        };
+        walk(this);
+      }
+      return out;
+    },
+    focus() {},
+    blur() {},
+  };
+  return node;
+};
+
+const byId = new Map();
+const settingsSelects = [];
+const tagWithIdRe = /<([a-zA-Z0-9-]+)\b([^>]*?\bid="([^"]+)"[^>]*)>/g;
+let tagMatch;
+while ((tagMatch = tagWithIdRe.exec(indexHtml)) !== null) {
+  const [, tag, rawAttrs, id] = tagMatch;
+  if (byId.has(id)) continue;
+  const clsMatch = rawAttrs.match(/\bclass="([^"]*)"/);
+  const node = makeNode(tag, id, clsMatch ? clsMatch[1] : '');
+  const parent = makeNode('div');
+  parent.appendChild(node);
+  byId.set(id, node);
+  if (node.tagName === 'SELECT' && node.classList.contains('settings-select')) {
+    settingsSelects.push(node);
+  }
+}
+const selectBlockRe = /<select\b([^>]*)>([\s\S]*?)<\/select>/gi;
+let selMatch;
+while ((selMatch = selectBlockRe.exec(indexHtml)) !== null) {
+  const [, rawAttrs, inner] = selMatch;
+  const idMatch = rawAttrs.match(/\bid="([^"]+)"/);
+  if (!idMatch) continue;
+  const selNode = byId.get(idMatch[1]);
+  if (!selNode) continue;
+  const optRe = /<option\b([^>]*)>([\s\S]*?)<\/option>/gi;
+  let optMatch;
+  while ((optMatch = optRe.exec(inner)) !== null) {
+    const [, optAttrs, optLabel] = optMatch;
+    const valMatch = optAttrs.match(/\bvalue="([^"]*)"/);
+    const optNode = makeNode('option');
+    optNode.value = valMatch ? valMatch[1] : optLabel.trim();
+    optNode.textContent = optLabel.trim();
+    selNode.appendChild(optNode);
+  }
+  if (selNode.options.length > 0) {
+    selNode.value = selNode.options[0].value;
+  }
+}
+
+globalThis.document = {
+  head: makeNode('head'),
+  body: makeNode('body'),
+  documentElement: makeNode('html'),
+  getElementById: (id) => byId.get(id) || null,
+  createElement: (tag) => makeNode(tag),
+  createElementNS: (_ns, tag) => makeNode(tag),
+  querySelector: () => null,
+  querySelectorAll: (sel) => (sel === '.settings-select' ? settingsSelects : []),
+  addEventListener: () => {},
+};
+globalThis.window = {
+  innerWidth: 1280,
+  innerHeight: 800,
+  indexedDB: null,
+  addEventListener: () => {},
+  matchMedia: () => ({ matches: false, addEventListener: () => {} }),
+};
+globalThis.localStorage = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+};
+globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
+
 // 4. i18n parity & reference resolution (zh <-> en, HTML data-i18n*, JS t())
 const i18nSrc = fs.readFileSync(path.join(rootDir, 'src/js/i18n.js'), 'utf8');
 const { state } = await import(pathToFileURL(path.join(rootDir, 'src/js/state.js')).href);
@@ -128,112 +374,28 @@ const buildRes = await esbuild.build({
 assert.equal(buildRes.errors.length, 0, `esbuild errors: ${JSON.stringify(buildRes.errors)}`);
 assert.equal(buildRes.warnings.length, 0, `esbuild warnings: ${JSON.stringify(buildRes.warnings)}`);
 
-const makeClassList = () => {
-  const set = new Set();
-  return {
-    add: (...ns) => ns.forEach((n) => set.add(n)),
-    remove: (...ns) => ns.forEach((n) => set.delete(n)),
-    toggle: (n, force) => {
-      const next = force === undefined ? !set.has(n) : !!force;
-      if (next) set.add(n); else set.delete(n);
-      return next;
-    },
-    contains: (n) => set.has(n),
-  };
-};
-const makeNode = (tag = 'div') => ({
-  tagName: String(tag).toUpperCase(),
-  children: [],
-  style: {},
-  dataset: {},
-  className: '',
-  value: '',
-  title: '',
-  textContent: '',
-  innerHTML: '',
-  classList: makeClassList(),
-  setAttribute() {},
-  removeAttribute() {},
-  getAttribute() { return ''; },
-  addEventListener() {},
-  appendChild(ch) { this.children.push(ch); return ch; },
-  querySelector() { return null; },
-  querySelectorAll() { return []; },
-  focus() {},
-});
-
-globalThis.document = {
-  head: makeNode('head'),
-  body: makeNode('body'),
-  documentElement: makeNode('html'),
-  getElementById: () => null,
-  createElement: (tag) => makeNode(tag),
-  createElementNS: (_ns, tag) => makeNode(tag),
-  querySelector: () => null,
-  querySelectorAll: () => [],
-  addEventListener: () => {},
-};
-globalThis.window = {
-  innerWidth: 1280,
-  innerHeight: 800,
-  indexedDB: null,
-  addEventListener: () => {},
-  matchMedia: () => ({ matches: false, addEventListener: () => {} }),
-};
-globalThis.localStorage = {
-  getItem: () => null,
-  setItem: () => {},
-  removeItem: () => {},
-};
-// Spec-accurate MutationObserver loop guard: writing an observed attribute (even identical value)
-// queues a microtask callback; catching self-mutating observer feedback loops during boot.
-const _moListeners = new WeakMap();
-let _moTotalFires = 0;
-globalThis.MutationObserver = class MockMutationObserver {
-  constructor(cb) { this._cb = cb; }
-  observe(target, opts = {}) {
-    if (!target || typeof target !== 'object') return;
-    const filter = Array.isArray(opts.attributeFilter) ? opts.attributeFilter : ['disabled', 'title'];
-    for (const attr of filter) {
-      let store = _moListeners.get(target);
-      if (!store) {
-        store = {};
-        _moListeners.set(target, store);
-      }
-      if (!store[attr]) {
-        let cur = target[attr];
-        store[attr] = { cbs: [] };
-        Object.defineProperty(target, attr, {
-          configurable: true,
-          enumerable: true,
-          get: () => cur,
-          set: (val) => {
-            cur = val;
-            for (const fn of store[attr].cbs) {
-              queueMicrotask(() => {
-                _moTotalFires++;
-                assert.ok(_moTotalFires <= 20, `MutationObserver infinite loop detected on attribute "${attr}"`);
-                fn([{ type: 'attributes', attributeName: attr, target }]);
-              });
-            }
-          },
-        });
-      }
-      store[attr].cbs.push(this._cb);
-    }
-  }
-  disconnect() {}
-};
-
-globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
-
 const appMod = await import(pathToFileURL(path.join(rootDir, 'src/js/app.js')).href);
-for (const fnName of ['initApp', 'syncLangPillsUI', 'syncModalOpenState', 'openPluginsPage', 'closePluginsPage', 'renderConvList']) {
+const stateMod = await import(pathToFileURL(path.join(rootDir, 'src/js/state.js')).href);
+for (const fnName of ['initApp', 'syncLangPillsUI', 'syncModalOpenState', 'openPluginsPage', 'closePluginsPage', 'renderConvList', 'syncEffort']) {
   assert.equal(typeof appMod[fnName], 'function', `Expected exported function app.js:${fnName}`);
 }
 await appMod.initApp();
-await new Promise((r) => setTimeout(r, 0));
-console.log('PASS [5/6]: esbuild (0 errors, 0 warnings) and initApp() boot smoke test passed.');
+
+// Exercise real hydrated pickers & syncEffort() under MutationObserver loop guard
+const effortEl = stateMod.el.effort;
+assert.ok(effortEl && typeof effortEl._syncParamPicker === 'function', 'initParamPickers() must mount #effort');
+stateMod.state.model = 'test/reasoning-model';
+stateMod.state.modelMeta[stateMod.state.model] = { id: stateMod.state.model, capabilities: { reasoning: true } };
+effortEl.value = 'high';
+appMod.syncEffort();
+effortEl._syncParamPicker();
+
+for (let i = 0; i < 4; i++) {
+  await new Promise((r) => setTimeout(r, 0));
+}
+assert.ok(_moObservedTargets >= 5, `Expected >= 5 MutationObserver targets attached during boot, got ${_moObservedTargets}`);
+assert.ok(_moTotalFires <= 20, `MutationObserver fired ${_moTotalFires} times (> 20)`);
+console.log(`PASS [5/6]: esbuild (0 errors, 0 warnings), initApp() boot, ${_moObservedTargets} real picker observers, and syncEffort() passed (${_moTotalFires} observer fires).`);
 
 // 6. Zero emojis in tracked markdown docs
 for (const doc of ['README.md', 'design/arch.md', 'design/design.md', 'AGENTS.md']) {
