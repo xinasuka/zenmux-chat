@@ -21,7 +21,7 @@ function json(obj, status = 200) {
 import { readJsonBodyStream, upstreamFetch, verifyUserToken } from './_auth.js';
 
 const HEARTBEAT_BYTES = new TextEncoder().encode(': keepalive\n\n');
-const DEFAULT_HEARTBEAT_MS = 12000;
+const DEFAULT_HEARTBEAT_MS = 10000;
 
 /**
  * Wrap an upstream SSE ReadableStream with line-safe W3C comment heartbeats
@@ -46,6 +46,7 @@ export function createHeartbeatStream(upstreamBody, intervalMs = DEFAULT_HEARTBE
     start(controller) {
       reader = upstreamBody.getReader();
 
+      const tickMs = Math.max(10, Math.min(3000, Math.floor(intervalMs / 3)));
       timer = setInterval(() => {
         if (closed || !lastByteWasNewline) return;
         if (Date.now() - lastActivityAt < intervalMs) return;
@@ -56,7 +57,7 @@ export function createHeartbeatStream(upstreamBody, intervalMs = DEFAULT_HEARTBE
           closed = true;
           stopTimer();
         }
-      }, intervalMs);
+      }, tickMs);
 
       const pump = () => {
         reader.read().then(({ done, value }) => {
@@ -198,7 +199,6 @@ export async function onRequestPost(context) {
                 ...CORS,
                 'Content-Type': 'text/event-stream; charset=utf-8',
                 'Cache-Control': 'no-cache, no-transform',
-                Connection: 'keep-alive',
                 'X-Accel-Buffering': 'no',
               },
             });
@@ -227,7 +227,6 @@ export async function onRequestPost(context) {
         ...CORS,
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
-        Connection: 'keep-alive',
         // 关键：禁止 Nginx / 网关层缓冲 SSE，否则会攒成一坨一次吐出
         'X-Accel-Buffering': 'no',
       },

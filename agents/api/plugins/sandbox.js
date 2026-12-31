@@ -299,6 +299,28 @@ function normalizeCmdResult(res) {
   };
 }
 
+function extractCommandExitError(err) {
+  if (!err || typeof err !== 'object') return null;
+  if (typeof err.exitCode === 'number' || typeof err.exit_code === 'number') {
+    return normalizeCmdResult(err);
+  }
+  if (err.result && typeof err.result === 'object'
+    && (typeof err.result.exitCode === 'number' || typeof err.result.exit_code === 'number')) {
+    return normalizeCmdResult(err.result);
+  }
+  return null;
+}
+
+async function runSandboxCommand(commands, cmd, opts) {
+  try {
+    return normalizeCmdResult(await commands.run(cmd, opts));
+  } catch (err) {
+    const exitRes = extractCommandExitError(err);
+    if (exitRes) return exitRes;
+    throw err;
+  }
+}
+
 function listObjectKeys(obj) {
   if (!obj || (typeof obj !== 'object' && typeof obj !== 'function')) return [];
   const keys = new Set();
@@ -696,9 +718,8 @@ async function handleProbe(context, body, runtimeShape) {
   const cmd = `python3 -c "import base64; exec(base64.b64decode('${probePyB64}').decode('utf-8'))"`;
 
   const t0 = Date.now();
-  const rawRes = await commands.run(cmd, { timeout: 45 });
+  const norm = await runSandboxCommand(commands, cmd, { timeout: 45 });
   const durationMs = Date.now() - t0;
-  const norm = normalizeCmdResult(rawRes);
   const parsed = extractMarkedJson(norm.stdout, PROBE_START_MARKER, PROBE_END_MARKER);
   const outTrunc = truncateText(norm.stdout);
   const errTrunc = truncateText(norm.stderr);
@@ -720,11 +741,9 @@ async function handleProbe(context, body, runtimeShape) {
 
   if (body && body.pip_test === true) {
     const p0 = Date.now();
-    let pipRaw = await commands.run('python3 -m pip install --no-cache-dir --dry-run openpyxl', { timeout: 45 });
-    let pipNorm = normalizeCmdResult(pipRaw);
+    let pipNorm = await runSandboxCommand(commands, 'python3 -m pip install --no-cache-dir --dry-run openpyxl', { timeout: 45 });
     if (pipNorm.exitCode !== 0 && /no such option:\s*--dry-run/i.test(pipNorm.stderr + pipNorm.stdout)) {
-      pipRaw = await commands.run('python3 -m pip index versions openpyxl', { timeout: 45 });
-      pipNorm = normalizeCmdResult(pipRaw);
+      pipNorm = await runSandboxCommand(commands, 'python3 -m pip index versions openpyxl', { timeout: 45 });
     }
     response.pipTest = {
       exitCode: pipNorm.exitCode,
@@ -796,11 +815,11 @@ async function handleExec(context, body, runtimeShape) {
 
   // 1. Ensure /home/user/in & /home/user/out exist, mount input_files, snapshot /home/user/out, and write script losslessly via base64.
   const prePyB64 = toBase64(buildExecPrePythonScript(scriptPath, codeB64, normInputs.files));
-  const preRaw = await commands.run(
+  const preNorm = await runSandboxCommand(
+    commands,
     `python3 -c "import base64; exec(base64.b64decode('${prePyB64}').decode('utf-8'))"`,
     { timeout: 25 }
   );
-  const preNorm = normalizeCmdResult(preRaw);
   const preData = extractMarkedJson(preNorm.stdout, SNAP_START_MARKER, SNAP_END_MARKER) || {};
   const preSnap = (preData && preData.snap && typeof preData.snap === 'object') ? preData.snap : preData;
   const mountedInputFiles = Array.isArray(preData && preData.mountedInputFiles) ? preData.mountedInputFiles : [];
@@ -815,19 +834,18 @@ async function handleExec(context, body, runtimeShape) {
   // 2. Execute script in /home/user with bounded timeout.
   const runCmd = `${langSpec.bin} ${scriptPath}`;
   const t0 = Date.now();
-  const execRaw = await commands.run(runCmd, { cwd: SANDBOX_HOME, timeout: timeoutSec });
+  const execNorm = await runSandboxCommand(commands, runCmd, { cwd: SANDBOX_HOME, timeout: timeoutSec });
   const durationMs = Date.now() - t0;
-  const execNorm = normalizeCmdResult(execRaw);
   const outTrunc = truncateText(execNorm.stdout);
   const errTrunc = truncateText(execNorm.stderr);
 
   // 3. Collect newly created/modified /home/user/out files plus explicit output_files (binary-safe base64), and clean up script.
   const collectPyB64 = toBase64(buildExecCollectPythonScript(scriptPath, preSnap, outputFiles));
-  const collectRaw = await commands.run(
+  const collectNorm = await runSandboxCommand(
+    commands,
     `python3 -c "import base64; exec(base64.b64decode('${collectPyB64}').decode('utf-8'))"`,
     { timeout: 30 }
   );
-  const collectNorm = normalizeCmdResult(collectRaw);
   const collected = extractMarkedJson(collectNorm.stdout, FILES_START_MARKER, FILES_END_MARKER) || {
     files: [],
     skippedFiles: [],

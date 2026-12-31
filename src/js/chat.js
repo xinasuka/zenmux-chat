@@ -1,4 +1,4 @@
-import { el, state, isConvBusy, uid, esc, hasReasoning } from './state.js';
+import { el, state, isConvBusy, uid, esc, formatSize, hasReasoning } from './state.js';
 import { ZenMuxDB } from './db.js';
 import { PluginRegistry } from './plugins.js';
 import { MemoryStore } from './memory.js';
@@ -114,6 +114,7 @@ export function pump(res, onChunk) {
 
     let c = '';
     let r = '';
+    let hasToolDelta = false;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();
       if (line.indexOf('data:') !== 0) continue;
@@ -135,7 +136,8 @@ export function pump(res, onChunk) {
         if (d.reasoning_content) r += d.reasoning_content;
         if (d.content) c += d.content;
 
-        if (Array.isArray(d.tool_calls)) {
+        if (Array.isArray(d.tool_calls) && d.tool_calls.length > 0) {
+          hasToolDelta = true;
           d.tool_calls.forEach((tc) => {
             const idx = tc.index !== undefined ? tc.index : accumulatedToolCalls.length;
             if (!accumulatedToolCalls[idx]) {
@@ -159,7 +161,7 @@ export function pump(res, onChunk) {
         }
       } catch (e) { }
     }
-    if (c || r) onChunk(c, r, false, lastUsage, accumulatedToolCalls.length ? accumulatedToolCalls : null);
+    if (c || r || hasToolDelta) onChunk(c, r, false, lastUsage, accumulatedToolCalls.length ? accumulatedToolCalls : null);
     return reader.read().then(step);
   });
 }
@@ -424,6 +426,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
     activeSources: [],
     activeArtifacts: [],
     sandboxInputsMounted: false,
+    preparingToolStep: null,
     isSearching: false,
     searchStatusText: '',
     capturedUsage: null,
@@ -536,24 +539,35 @@ export async function executeAssistantStream(userMsg, options = {}) {
     session.trace.push(entry);
     return entry;
   };
+  const clearPreparingToolStep = () => {
+    if (!session.preparingToolStep) return;
+    const idx = session.trace.indexOf(session.preparingToolStep);
+    if (idx >= 0) session.trace.splice(idx, 1);
+    session.preparingToolStep = null;
+  };
 
-  function runStream(payload) {
-    return fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Access-Token': config.token },
-      body: JSON.stringify(payload),
-      signal: session.controller.signal,
-    })
-      .then((res) => {
+  async function runStream(payload) {
+    let attempt = 0;
+    while (true) {
+      let hasReceivedAnyChunk = false;
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Access-Token': config.token },
+          body: JSON.stringify(payload),
+          signal: session.controller.signal,
+        });
         if (!res.ok) {
-          return res.text().then((errTxt) => {
-            throw new Error(explainError(errTxt, res.status));
-          });
+          const errTxt = await res.text();
+          throw new Error(explainError(errTxt, res.status));
         }
         if (!res.body) throw new Error(t('errors.noStreamBody'));
 
-        return pump(res, (cDelta, rDelta, done, lastUsage) => {
+        return await pump(res, (cDelta, rDelta, done, lastUsage, toolCalls) => {
           if (session.deleted) return;
+          if (cDelta || rDelta || (toolCalls && toolCalls.length)) {
+            hasReceivedAnyChunk = true;
+          }
           if (rDelta) {
             session.reasonAcc += rDelta;
             appendThoughtDelta(rDelta);
@@ -562,10 +576,50 @@ export async function executeAssistantStream(userMsg, options = {}) {
             if (!session.firstContentAt) session.firstContentAt = Date.now();
             session.acc += cDelta;
           }
+          if (!done && toolCalls && toolCalls.length && toolCalls[0] && toolCalls[0].function && toolCalls[0].function.name) {
+            const fnName = toolCalls[0].function.name;
+            const pluginObj = PluginRegistry.getByToolName(fnName);
+            const pLabel = pluginObj ? (PluginRegistry.getPluginName(pluginObj) || fnName) : fnName;
+            const argStr = toolCalls[0].function.arguments || '';
+            const argBytes = argStr ? new TextEncoder().encode(argStr).byteLength : 0;
+            const activeLabel = config.lang === 'en' ? `Preparing ${pLabel}` : `正在生成 ${pLabel} 参数`;
+            const query = argBytes > 0 ? formatSize(argBytes) : '';
+            ensureThinkClock();
+            if (!session.preparingToolStep) {
+              session.preparingToolStep = pushToolStep({
+                iconKey: fnName === 'code_sandbox' ? 'sandbox' : 'tool',
+                activeLabel,
+                doneLabel: activeLabel,
+                query,
+                status: 'running',
+                meta: '',
+                _preparing: true,
+              });
+            } else {
+              session.preparingToolStep.activeLabel = activeLabel;
+              session.preparingToolStep.doneLabel = activeLabel;
+              session.preparingToolStep.query = query;
+            }
+          }
           if (lastUsage) session.capturedUsage = lastUsage;
           scheduleSessionRender(session, done);
         });
-      });
+      } catch (err) {
+        const isRetryable = attempt === 0
+          && !hasReceivedAnyChunk
+          && !session.deleted
+          && (!err || err.name !== 'AbortError')
+          && NETWORK_ERR_RE.test((err && err.message) ? String(err.message) : String(err || ''));
+        if (isRetryable) {
+          attempt++;
+          clearPreparingToolStep();
+          await new Promise((r) => setTimeout(r, 400));
+          if (session.deleted) return null;
+          continue;
+        }
+        throw err;
+      }
+    }
   }
 
   let currentHistory = [];
@@ -663,6 +717,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
       const payload = buildPayload(currentHistory, true);
       const streamResult = await runStream(payload);
       if (session.deleted) return;
+      clearPreparingToolStep();
       if (session.basePromptTokens === null && streamResult && streamResult.usage && streamResult.usage.prompt_tokens > 0) {
         session.basePromptTokens = streamResult.usage.prompt_tokens;
       }
@@ -906,6 +961,17 @@ export async function executeAssistantStream(userMsg, options = {}) {
     }
   } catch (e) {
     if (session.deleted) return;
+    if (e && e.name !== 'AbortError') {
+      console.error('[ZenChat stream error]', e);
+    }
+    clearPreparingToolStep();
+    if (Array.isArray(session.trace)) {
+      session.trace.forEach((step) => {
+        if (step && step.kind === 'tool' && step.status === 'running') {
+          step.status = 'error';
+        }
+      });
+    }
     session.isSearching = false;
     freezeThinkingClock();
     scheduleSessionRender(session, true);
@@ -1007,6 +1073,7 @@ export async function executeImageGeneration(userMsg, options = {}) {
     activeSources: [],
     activeArtifacts: [],
     sandboxInputsMounted: false,
+    preparingToolStep: null,
     isSearching: false,
     searchStatusText: '',
     capturedUsage: null,
