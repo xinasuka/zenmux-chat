@@ -370,6 +370,16 @@ flowchart LR
   - **Memory (1,000 bilingual conversations / 6,000 messages, `0.71 MB` raw UTF-8)**: `7,467` unique token keys, `171,519` posting entries, `~18.2 MB` V8 heap delta (deduplicated per chat via `Set`, bounded by Zipf/Heaps sub-linear vocabulary growth).
   - **Future Scaling Path (`20,000+` conversations)**: Migrate string `Set<convId>` postings to compact integer doc IDs in `Uint32Array`s, trim prefix expansion (`2..8`), or offload indexing to a Web Worker / SQLite FTS5 store.
 
+### 5.7 EdgeOne Makers Cloud Code Sandbox & File Artifact Pipeline
+- **Opt-In Runtime Isolation**: Exposed as the `code_sandbox` plugin in `src/js/plugins.js` (`defaultEnabled: false`, uncached). Standard chat continues to run on stateless Edge Functions at `0 GB-s`.
+- **Dual-Route Edge Guard & Authentication**: `middleware.js` gates both `/v1/chat/completions` and `/api/plugins/sandbox`, rejecting unauthenticated sandbox requests at the edge (`401`) and injecting deterministic `sbx_<sha256[:16]>` `Makers-Conversation-Id` values (or preserving valid caller IDs for per-thread sticky VMs). `agents/api/plugins/sandbox.js` validates `X-Admin-Token` directly or verifies `X-Access-Token` out-of-band via `POST /api/internal/verify-token` (`edge-functions/api/internal/verify-token.js`, guarded by `X-Internal-Secret`).
+- **Verified Live Sandbox Environment (`edgeone.json` `agents.sandbox.timeout: 300`)**: Debian 13 Linux micro-VM (`uid=1000`, `/home/user`, 3 vCPUs, ~4 GB RAM, ~844 MB free disk) with pre-installed Python 3.12 (`numpy`, `pandas`, `scipy`, `matplotlib`, `Pillow`, `openpyxl`, `python-docx`, `xlrd`, `requests`, `playwright`), Node.js 24, `/usr/bin/chromium`, `ffmpeg`, `gs`, `pdftoppm`, and 15 Noto CJK font families.
+- **Lossless I/O Convention**:
+  - Client raw composer attachments (`<= 4 MiB` each, `<= 6 MiB` total, max 8 files) are held in transient non-persisted `_rawFile` references, stripped before conversation persistence, and mounted into `/home/user/in/<sanitized_name>` on the first sandbox execution in a turn.
+  - Scripts (`python`, `bash`, `node`) are transported via base64 into `/tmp/_zen_exec_<id>.<ext>` and executed with `cwd: /home/user` (`5..120s` timeout).
+  - Deliverables written to `/home/user/out/` (plus allowlisted explicit `output_files` inside `/home/user/` or `/tmp/`) are returned as binary-safe base64 (`4 MiB`/file, `6 MiB` total, max 10 files).
+- **IndexedDB `v4` Artifact Store & UI**: `code_sandbox.execute()` strips raw base64 bytes, saves binary `Blob`s into the dedicated `artifacts` IndexedDB store (`src/js/db.js`, indexed by `convId`, cascade-deleted with conversations), and returns only lightweight `{ id, name, mime, size }` metadata to the LLM and message record. `createArtifactsElement()` renders inline image previews (click to lightbox) and one-click download cards for documents/archives; shared snapshots display compact read-only artifact badges.
+
 ## 6. GitOps, Semantic Versioning & CI/CD Pipeline
 
 ```mermaid

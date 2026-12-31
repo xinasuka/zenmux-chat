@@ -230,6 +230,7 @@ export const TRACE_ICON_SVGS = {
   github: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>',
   chart: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>',
   code: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>',
+  sandbox: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><polyline points="7 9 10 12 7 15"></polyline><line x1="12" y1="15" x2="17" y2="15"></line></svg>',
   memory: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>',
   compact: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>',
   tool: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>',
@@ -908,6 +909,139 @@ export function createImageCard(item, onRegenerate) {
   return card;
 }
 
+const ARTIFACT_DL_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>';
+
+function getArtifactExtClass(ext) {
+  if (ext === 'pdf') return 'ext-pdf';
+  if (ext === 'docx' || ext === 'doc') return 'ext-docx';
+  if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') return 'ext-xlsx';
+  if (ext === 'pptx' || ext === 'ppt') return 'ext-pptx';
+  if (['py', 'js', 'ts', 'json', 'html', 'htm', 'md', 'sh', 'sql', 'xml', 'yaml', 'yml'].includes(ext)) return 'ext-code';
+  return '';
+}
+
+async function downloadArtifact(artifactMeta) {
+  if (!artifactMeta || !artifactMeta.id) return;
+  try {
+    const rec = await ZenMuxDB.getArtifact(artifactMeta.id);
+    if (!rec || !rec.blob) {
+      toast(t('chat.artifactExpired'), 'info');
+      return;
+    }
+    const url = URL.createObjectURL(rec.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = artifactMeta.name || rec.name || 'download';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+  } catch (_) {
+    toast(t('chat.artifactExpired'), 'error');
+  }
+}
+
+export function createArtifactsElement(artifacts) {
+  if (!Array.isArray(artifacts) || !artifacts.length) return null;
+  const wrap = document.createElement('div');
+  wrap.className = 'msg-artifacts';
+
+  artifacts.forEach((art) => {
+    if (!art || !art.id) return;
+    const name = art.name || 'file';
+    const mime = art.mime || 'application/octet-stream';
+    const ext = (name.includes('.') ? name.split('.').pop() : '').toLowerCase();
+    const isImage = mime.startsWith('image/');
+
+    if (isImage) {
+      const card = document.createElement('div');
+      card.className = 'artifact-image-card';
+
+      const preview = document.createElement('div');
+      preview.className = 'artifact-image-preview';
+
+      const imgEl = document.createElement('img');
+      imgEl.alt = t('chat.artifactPreviewAlt', { name });
+      imgEl.loading = 'lazy';
+      preview.appendChild(imgEl);
+
+      ZenMuxDB.getArtifact(art.id).then((rec) => {
+        if (!rec || !rec.blob) {
+          preview.innerHTML = `<div class="artifact-image-expired">${esc(t('chat.artifactExpired'))}</div>`;
+          return;
+        }
+        const url = URL.createObjectURL(rec.blob);
+        imgEl.src = url;
+        imgEl.addEventListener('click', () => openLightbox(url));
+      }).catch(() => {
+        preview.innerHTML = `<div class="artifact-image-expired">${esc(t('chat.artifactExpired'))}</div>`;
+      });
+
+      const footer = document.createElement('div');
+      footer.className = 'artifact-image-footer';
+
+      const meta = document.createElement('div');
+      meta.className = 'artifact-meta';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'artifact-name';
+      nameEl.textContent = name;
+      nameEl.title = name;
+      const sizeEl = document.createElement('span');
+      sizeEl.className = 'artifact-size';
+      sizeEl.textContent = formatSize(art.size || 0);
+      meta.appendChild(nameEl);
+      meta.appendChild(sizeEl);
+
+      const dlBtn = document.createElement('button');
+      dlBtn.type = 'button';
+      dlBtn.className = 'artifact-dl-btn';
+      dlBtn.title = t('chat.artifactDownload');
+      dlBtn.innerHTML = `${ARTIFACT_DL_SVG}<span>${esc(t('chat.artifactDownload'))}</span>`;
+      dlBtn.addEventListener('click', () => downloadArtifact(art));
+
+      footer.appendChild(meta);
+      footer.appendChild(dlBtn);
+      card.appendChild(preview);
+      card.appendChild(footer);
+      wrap.appendChild(card);
+    } else {
+      const card = document.createElement('div');
+      card.className = 'artifact-file-card';
+
+      const badge = document.createElement('span');
+      const extCls = getArtifactExtClass(ext);
+      badge.className = 'artifact-badge' + (extCls ? ` ${extCls}` : '');
+      badge.textContent = (ext || 'FILE').slice(0, 4).toUpperCase();
+
+      const meta = document.createElement('div');
+      meta.className = 'artifact-meta';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'artifact-name';
+      nameEl.textContent = name;
+      nameEl.title = name;
+      const sizeEl = document.createElement('span');
+      sizeEl.className = 'artifact-size';
+      sizeEl.textContent = formatSize(art.size || 0);
+      meta.appendChild(nameEl);
+      meta.appendChild(sizeEl);
+
+      const dlBtn = document.createElement('button');
+      dlBtn.type = 'button';
+      dlBtn.className = 'artifact-dl-btn';
+      dlBtn.title = t('chat.artifactDownload');
+      dlBtn.innerHTML = `${ARTIFACT_DL_SVG}<span>${esc(t('chat.artifactDownload'))}</span>`;
+      dlBtn.addEventListener('click', () => downloadArtifact(art));
+
+      card.appendChild(badge);
+      card.appendChild(meta);
+      card.appendChild(dlBtn);
+      wrap.appendChild(card);
+    }
+  });
+
+  return wrap.childNodes.length ? wrap : null;
+}
+
 export function createCompactionDivider(compaction) {
   const details = document.createElement('details');
   details.className = 'compaction-divider';
@@ -1161,6 +1295,9 @@ export function bubble(role, content, images, reasoning, files, displayContent, 
     const effectiveTrace = (traceMeta && traceMeta.trace) || (storedMsg && storedMsg.trace) || undefined;
     const effectiveThinkingMs = (traceMeta && traceMeta.thinkingMs) || (storedMsg && storedMsg.thinkingMs) || 0;
     const effectiveSources = sources || (storedMsg && storedMsg.sources) || undefined;
+    const effectiveArtifacts = (storedMsg && Array.isArray(storedMsg.artifacts) && storedMsg.artifacts.length)
+      ? storedMsg.artifacts
+      : undefined;
 
     // (a) 折叠式活动时间线 (默认收起为单行摘要，点击展开无边框竖线轨迹)
     const traceEl = createActivityTraceElement({
@@ -1173,18 +1310,24 @@ export function bubble(role, content, images, reasoning, files, displayContent, 
     if (traceEl) col.appendChild(traceEl);
 
     // (b) 正文回复 (Markdown Text)
-    if (content || (!reasoning && !(effectiveTrace && effectiveTrace.length))) {
+    if (content || (!reasoning && !(effectiveTrace && effectiveTrace.length) && !effectiveArtifacts)) {
       const textNode = document.createElement('div');
       textNode.className = 'msg-text';
       textNode.innerHTML = renderMd(content || '');
       col.appendChild(textNode);
     }
 
+    // (b.5) 生成的文件与图表产物卡片 (Sandbox Artifacts)
+    if (effectiveArtifacts) {
+      const artifactsEl = createArtifactsElement(effectiveArtifacts);
+      if (artifactsEl) col.appendChild(artifactsEl);
+    }
+
     // (c) 操作工具栏 + 底部右侧参考来源胶囊（仅对已生成完毕的 Assistant 消息）
-    if (content || reasoning || (effectiveTrace && effectiveTrace.length)) {
+    if (content || reasoning || (effectiveTrace && effectiveTrace.length) || effectiveArtifacts) {
       const fullMsg = storedMsg
         ? (effectiveSources && !storedMsg.sources ? { ...storedMsg, sources: effectiveSources } : storedMsg)
-        : { content, reasoning, sources: effectiveSources, usage, model, trace: effectiveTrace, thinkingMs: effectiveThinkingMs };
+        : { content, reasoning, sources: effectiveSources, artifacts: effectiveArtifacts, usage, model, trace: effectiveTrace, thinkingMs: effectiveThinkingMs };
       if (fullMsg && fullMsg.partial) {
         const notice = document.createElement('div');
         notice.className = 'partial-notice';

@@ -1,8 +1,9 @@
 // agents/api/plugins/sandbox.js
 // EdgeOne Makers Agents Runtime endpoint for isolated Linux Sandbox VM probing and execution.
+// Verified live VM topology: Debian 13 (CubeBox), uid=1000(user), home=/home/user, 3 vCPU, 4 GB RAM.
 // Supports:
 //   - action: "probe" (default): read-only VM diagnostics (OS, CPU/RAM/disk, binaries, Python packages, CJK fonts, optional pip/browser checks).
-//   - action: "exec": Python or Bash execution with base64 script transport and lossless binary /workspace/out artifact extraction.
+//   - action: "exec": Python, Bash, or Node execution with base64 script transport, /home/user/in input mounting, and lossless binary /home/user/out artifact extraction.
 
 const CANONICAL_ORIGIN = 'https://zenchat.cc.cd';
 const VALID_CACHE_TTL_MS = 30 * 1000;
@@ -10,11 +11,18 @@ const INVALID_CACHE_TTL_MS = 5 * 1000;
 const MAX_AUTH_CACHE_SIZE = 500;
 const AUTH_FETCH_TIMEOUT_MS = 10000;
 
+const SANDBOX_HOME = '/home/user';
+const SANDBOX_IN_DIR = '/home/user/in';
+const SANDBOX_OUT_DIR = '/home/user/out';
+
 const MAX_CODE_BYTES = 131072; // 128 KiB
 const MAX_OUTPUT_CHARS = 16384;
 const MAX_FILES = 10;
 const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4 MiB
 const MAX_TOTAL_FILE_BYTES = 6 * 1024 * 1024; // 6 MiB
+const MAX_INPUT_FILES = 8;
+const MAX_INPUT_FILE_BYTES = 4 * 1024 * 1024; // 4 MiB
+const MAX_TOTAL_INPUT_BYTES = 6 * 1024 * 1024; // 6 MiB
 const MAX_OUTPUT_FILE_ARGS = 10;
 const DEFAULT_EXEC_TIMEOUT_SEC = 60;
 const MIN_EXEC_TIMEOUT_SEC = 5;
@@ -50,6 +58,12 @@ const MIME_MAP = {
   '.json': 'application/json',
   '.zip': 'application/zip',
   '.txt': 'text/plain',
+};
+
+const LANG_SPEC = {
+  python: { ext: '.py', bin: 'python3' },
+  bash: { ext: '.sh', bin: 'bash' },
+  node: { ext: '.js', bin: 'node' },
 };
 
 const LOCAL_AUTH_CACHE = new Map();
@@ -187,9 +201,69 @@ function toBase64(str) {
     return Buffer.from(str, 'utf8').toString('base64');
   }
   const bytes = new TextEncoder().encode(str);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary);
+  const parts = [];
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + 0x8000)));
+  }
+  return btoa(parts.join(''));
+}
+
+function estimateBase64Bytes(b64) {
+  if (typeof b64 !== 'string') return 0;
+  const cleaned = b64.replace(/\s+/g, '');
+  if (!cleaned) return 0;
+  const pad = cleaned.endsWith('==') ? 2 : (cleaned.endsWith('=') ? 1 : 0);
+  return Math.max(0, Math.floor((cleaned.length * 3) / 4) - pad);
+}
+
+function sanitizeInputFilename(rawName, idx = 0) {
+  const raw = typeof rawName === 'string' ? rawName : '';
+  const base = raw.split(/[\\/]/).pop() || '';
+  const noTraversal = base.replace(/\.\.+/g, '_');
+  const cleaned = noTraversal.replace(/[^a-zA-Z0-9._\-\u4e00-\u9fff]/g, '_').replace(/^[._]+/, '');
+  const trimmed = cleaned.slice(0, 120);
+  return trimmed || `input_${idx}`;
+}
+
+function normalizeInputFiles(rawInputFiles) {
+  if (rawInputFiles === undefined || rawInputFiles === null) {
+    return { ok: true, files: [] };
+  }
+  if (!Array.isArray(rawInputFiles)) {
+    return { ok: false, error: 'Field "input_files" must be an array of { name, base64 } objects.' };
+  }
+
+  const out = [];
+  const usedNames = new Set();
+  let totalBytes = 0;
+
+  for (let i = 0; i < Math.min(rawInputFiles.length, MAX_INPUT_FILES); i++) {
+    const entry = rawInputFiles[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const rawB64 = typeof entry.base64 === 'string' ? entry.base64.trim() : '';
+    if (!rawB64) continue;
+    const estBytes = estimateBase64Bytes(rawB64);
+    if (estBytes > MAX_INPUT_FILE_BYTES) {
+      return { ok: false, error: `Input file "${entry.name || i}" exceeds ${MAX_INPUT_FILE_BYTES} byte limit.` };
+    }
+    if (totalBytes + estBytes > MAX_TOTAL_INPUT_BYTES) {
+      return { ok: false, error: `Total input_files payload exceeds ${MAX_TOTAL_INPUT_BYTES} byte limit.` };
+    }
+    let safeName = sanitizeInputFilename(entry.name, i);
+    if (usedNames.has(safeName)) {
+      const dotIdx = safeName.lastIndexOf('.');
+      const stem = dotIdx > 0 ? safeName.slice(0, dotIdx) : safeName;
+      const ext = dotIdx > 0 ? safeName.slice(dotIdx) : '';
+      let n = 2;
+      while (usedNames.has(`${stem}_${n}${ext}`)) n++;
+      safeName = `${stem}_${n}${ext}`;
+    }
+    usedNames.add(safeName);
+    out.push({ name: safeName, base64: rawB64 });
+    totalBytes += estBytes;
+  }
+
+  return { ok: true, files: out };
 }
 
 function truncateText(text, maxChars = MAX_OUTPUT_CHARS) {
@@ -430,8 +504,8 @@ info = {
     'cpuCount': os.cpu_count(),
     'freeM': run_sh('free -m'),
     'df': run_sh('df -h / /tmp'),
-    'workspaceWritable': check_writable('/workspace'),
-    'workspaceOutWritable': check_writable('/workspace/out'),
+    'homeWritable': check_writable('${SANDBOX_HOME}'),
+    'outWritable': check_writable('${SANDBOX_OUT_DIR}'),
     'binaries': binaries,
     'pythonPackages': packages,
     'pythonDistCount': total_dists,
@@ -443,12 +517,40 @@ print('${PROBE_END_MARKER}')
 `.trim();
 }
 
-function buildExecPrePythonScript(scriptPath, codeB64) {
+function buildExecPrePythonScript(scriptPath, codeB64, inputFiles = []) {
+  const payload = JSON.stringify({
+    inDir: SANDBOX_IN_DIR,
+    outDir: SANDBOX_OUT_DIR,
+    scriptPath,
+    codeB64,
+    inputFiles: Array.isArray(inputFiles) ? inputFiles : [],
+  });
   return `
 import base64, json, os
-os.makedirs('/workspace/out', exist_ok=True)
+cfg = json.loads(${JSON.stringify(payload)})
+in_dir = cfg['inDir']
+out_dir = cfg['outDir']
+os.makedirs(in_dir, exist_ok=True)
+os.makedirs(out_dir, exist_ok=True)
+
+mounted = []
+for item in cfg['inputFiles']:
+    name = item.get('name', '')
+    b64 = item.get('base64', '')
+    if not name or not b64:
+        continue
+    target = os.path.join(in_dir, os.path.basename(name))
+    real_in = os.path.realpath(in_dir) + os.sep
+    real_target = os.path.realpath(target)
+    if not real_target.startswith(real_in):
+        continue
+    raw = base64.b64decode(b64)
+    with open(real_target, 'wb') as f:
+        f.write(raw)
+    mounted.append({'name': os.path.basename(real_target), 'path': real_target, 'size': len(raw)})
+
 snap = {}
-for root, _, files in os.walk('/workspace/out'):
+for root, _, files in os.walk(out_dir):
     for fn in files:
         fp = os.path.join(root, fn)
         try:
@@ -456,16 +558,20 @@ for root, _, files in os.walk('/workspace/out'):
             snap[os.path.realpath(fp)] = [st.st_size, st.st_mtime_ns]
         except Exception:
             pass
-with open(${JSON.stringify(scriptPath)}, 'wb') as f:
-    f.write(base64.b64decode(${JSON.stringify(codeB64)}))
+
+with open(cfg['scriptPath'], 'wb') as f:
+    f.write(base64.b64decode(cfg['codeB64']))
+
 print('${SNAP_START_MARKER}')
-print(json.dumps(snap))
+print(json.dumps({'snap': snap, 'mountedInputFiles': mounted}, ensure_ascii=False))
 print('${SNAP_END_MARKER}')
 `.trim();
 }
 
 function buildExecCollectPythonScript(scriptPath, preSnap, explicitOutputFiles) {
   const payload = JSON.stringify({
+    homeDir: SANDBOX_HOME,
+    outDir: SANDBOX_OUT_DIR,
     scriptPath,
     preSnap: preSnap && typeof preSnap === 'object' ? preSnap : {},
     outputFiles: Array.isArray(explicitOutputFiles) ? explicitOutputFiles : [],
@@ -477,6 +583,8 @@ function buildExecCollectPythonScript(scriptPath, preSnap, explicitOutputFiles) 
   return `
 import base64, json, os
 cfg = json.loads(${JSON.stringify(payload)})
+home_dir = cfg['homeDir']
+out_dir = cfg['outDir']
 script_path = cfg['scriptPath']
 pre_snap = cfg['preSnap']
 explicit = cfg['outputFiles']
@@ -491,7 +599,7 @@ try:
 except Exception:
     pass
 
-allowed_roots = (os.path.realpath('/workspace') + os.sep, os.path.realpath('/tmp') + os.sep)
+allowed_roots = (os.path.realpath(home_dir) + os.sep, os.path.realpath('/tmp') + os.sep)
 candidates = []
 seen = set()
 
@@ -520,8 +628,8 @@ def add_candidate(raw_path, check_snap):
     candidates.append((rp, st.st_size))
 
 skipped = []
-if os.path.isdir('/workspace/out'):
-    for root, _, fns in os.walk('/workspace/out'):
+if os.path.isdir(out_dir):
+    for root, _, fns in os.walk(out_dir):
         for fn in sorted(fns):
             add_candidate(os.path.join(root, fn), True)
 
@@ -558,7 +666,7 @@ for rp, size in candidates:
         skipped.append({'name': name, 'path': rp, 'size': size, 'reason': f'read_error:{e}'})
 
 print('${FILES_START_MARKER}')
-print(json.dumps({'files': out_files, 'skippedFiles': skipped}))
+print(json.dumps({'files': out_files, 'skippedFiles': skipped}, ensure_ascii=False))
 print('${FILES_END_MARKER}')
 `.trim();
 }
@@ -649,8 +757,9 @@ async function handleExec(context, body, runtimeShape) {
   }
 
   const language = body && typeof body.language === 'string' ? body.language.trim().toLowerCase() : '';
-  if (language !== 'python' && language !== 'bash') {
-    return json({ ok: false, error: 'Invalid "language": must be "python" or "bash".' }, 400);
+  const langSpec = LANG_SPEC[language];
+  if (!langSpec) {
+    return json({ ok: false, error: 'Invalid "language": must be "python", "bash", or "node".' }, 400);
   }
 
   const code = body && typeof body.code === 'string' ? body.code : '';
@@ -676,19 +785,25 @@ async function handleExec(context, body, runtimeShape) {
     outputFiles = rawOutputFiles.slice(0, MAX_OUTPUT_FILE_ARGS);
   }
 
+  const normInputs = normalizeInputFiles(body && body.input_files);
+  if (!normInputs.ok) {
+    return json({ ok: false, error: normInputs.error }, 400);
+  }
+
   const execId = generateExecId();
-  const ext = language === 'python' ? '.py' : '.sh';
-  const scriptPath = `/tmp/_zen_exec_${execId}${ext}`;
+  const scriptPath = `/tmp/_zen_exec_${execId}${langSpec.ext}`;
   const codeB64 = toBase64(code);
 
-  // 1. Ensure /workspace/out exists, capture pre-execution snapshot, and write script losslessly via base64.
-  const prePyB64 = toBase64(buildExecPrePythonScript(scriptPath, codeB64));
+  // 1. Ensure /home/user/in & /home/user/out exist, mount input_files, snapshot /home/user/out, and write script losslessly via base64.
+  const prePyB64 = toBase64(buildExecPrePythonScript(scriptPath, codeB64, normInputs.files));
   const preRaw = await commands.run(
     `python3 -c "import base64; exec(base64.b64decode('${prePyB64}').decode('utf-8'))"`,
-    { timeout: 15 }
+    { timeout: 25 }
   );
   const preNorm = normalizeCmdResult(preRaw);
-  const preSnap = extractMarkedJson(preNorm.stdout, SNAP_START_MARKER, SNAP_END_MARKER) || {};
+  const preData = extractMarkedJson(preNorm.stdout, SNAP_START_MARKER, SNAP_END_MARKER) || {};
+  const preSnap = (preData && preData.snap && typeof preData.snap === 'object') ? preData.snap : preData;
+  const mountedInputFiles = Array.isArray(preData && preData.mountedInputFiles) ? preData.mountedInputFiles : [];
   if (preNorm.exitCode !== 0) {
     return json({
       ok: false,
@@ -697,16 +812,16 @@ async function handleExec(context, body, runtimeShape) {
     }, 500);
   }
 
-  // 2. Execute script in /workspace with bounded timeout.
-  const runCmd = language === 'python' ? `python3 ${scriptPath}` : `bash ${scriptPath}`;
+  // 2. Execute script in /home/user with bounded timeout.
+  const runCmd = `${langSpec.bin} ${scriptPath}`;
   const t0 = Date.now();
-  const execRaw = await commands.run(runCmd, { cwd: '/workspace', timeout: timeoutSec });
+  const execRaw = await commands.run(runCmd, { cwd: SANDBOX_HOME, timeout: timeoutSec });
   const durationMs = Date.now() - t0;
   const execNorm = normalizeCmdResult(execRaw);
   const outTrunc = truncateText(execNorm.stdout);
   const errTrunc = truncateText(execNorm.stderr);
 
-  // 3. Collect newly created/modified /workspace/out files plus explicit output_files (binary-safe base64), and clean up script.
+  // 3. Collect newly created/modified /home/user/out files plus explicit output_files (binary-safe base64), and clean up script.
   const collectPyB64 = toBase64(buildExecCollectPythonScript(scriptPath, preSnap, outputFiles));
   const collectRaw = await commands.run(
     `python3 -c "import base64; exec(base64.b64decode('${collectPyB64}').decode('utf-8'))"`,
@@ -728,6 +843,7 @@ async function handleExec(context, body, runtimeShape) {
     stderr: errTrunc.text,
     stdoutTruncated: outTrunc.truncated,
     stderrTruncated: errTrunc.truncated,
+    mountedInputFiles,
     files: Array.isArray(collected.files) ? collected.files : [],
     skippedFiles: Array.isArray(collected.skippedFiles) ? collected.skippedFiles : [],
   }, 200);

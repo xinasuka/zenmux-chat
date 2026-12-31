@@ -1759,7 +1759,7 @@ To prevent visual confusion between adjacent action buttons in the share result 
 
 ---
 
-## 19. Platform Evolution Addendum (v2.22.16 – v2.40.0)
+## 19. Platform Evolution Addendum (v2.22.16 – v2.41.0)
 
 ### 19.1 Tiered EdgeOne Upstream Timeouts (`EDGE_TIMEOUTS` & `upstreamFetch`)
 - Centralized `EDGE_TIMEOUTS` in `edge-functions/api/_auth.js`:
@@ -1943,3 +1943,20 @@ sequenceDiagram
 - **Seamless Floating Topbar (`v2.40.0`)**: Added `--bg-rgb` (`28,28,30` dark, `250,249,245` light), floated `#topbar` (`position: absolute; border-bottom: none; pointer-events: none;`) over `#thread` and `.plugins-view` (`72px` desktop / `66px` mobile top clearance), painted a 5-stop vertical gradient dissolve veil on `#topbar::before` matching `var(--bg)`, and converted `#burger`, `.model-picker-btn`, `#plugins-back-btn`, and `#settings-btn` into uniform `34px` borderless ghost pills.
 - **Theme-Aware Accent Tokens (`v2.39.4`)**: Introduced `--accent-rgb` (`127,119,221` dark, `204,120,92` light), replacing all 39 hardcoded dark-mode `rgba(127,119,221,...)` and `rgba(108,140,255,...)` declarations across `src/styles.css` so `#composer:focus-within` and every glow/ring/highlight adapts cleanly across themes.
 - **Sidebar & Think Pill Refinements (`v2.39.2` – `v2.39.6`)**: Shortened `settings.saveSettings` to `Save` / `保存`, removed `scroll-behavior: smooth` from `#thread` for instant chat switching, scoped mobile `.conv-btn.conv-more-btn` (`...`) strictly to `@media (max-width: 768px)` while keeping desktop hover-reveal actions (`display: none` until `:hover`), raised `.param-picker-label` / `#composer .param-picker-btn` `line-height` to `1.35` to stop descender clipping, synced `Think` pill `btn.title` to active level descriptions (strictly without mutating observed `sel.title`), and upgraded `scripts/verify.js` Gate 5 to execute `initApp()`, `initParamPickers()`, `initSettingsPickers()`, and `syncEffort()` against hydrated `src/index.html` DOM nodes under a spec-accurate `MutationObserver` infinite-loop detector.
+
+### 19.15 Cloud Code Sandbox & Downloadable File Artifact Pipeline (`v2.40.1` – `v2.41.0`)
+- **Edge Configuration (`../edgeone.json`)**: Added dedicated `agents.sandbox.timeout: 300` while keeping `agents.timeout: 1800` and `agents.idleTimeout: 300` intact for the BYOK proxy.
+- **Zero-GB-s Edge Gate & Out-of-Band Auth (`../middleware.js`, `../edge-functions/api/_auth.js`, `../edge-functions/api/internal/verify-token.js`)**:
+  - Extended `middleware.js` `config.matcher` to `['/v1/chat/completions', '/api/plugins/sandbox']`, rejecting unauthenticated sandbox requests with `401` at the edge and injecting deterministic `sbx_<sha256[:16]>` `Makers-Conversation-Id` values (or preserving valid caller-supplied IDs for sticky per-conversation VMs).
+  - Extracted `verifyUserTokenValue()` in `_auth.js` and exposed `POST /api/internal/verify-token` (protected by constant-time `X-Internal-Secret`) so `agents/` validates web user tokens against EdgeOne KV with bounded local caching (`30s` positive / `5s` negative, max `500`).
+- **Sandbox Runtime Endpoint (`../agents/api/plugins/sandbox.js`)**:
+  - Empirically probed on the live EdgeOne CubeBox VM (`uid=1000`, `/home/user`, Debian 13, 3 vCPUs, ~4 GB RAM, ~844 MB free disk, Python 3.12 with `numpy`/`pandas`/`scipy`/`matplotlib`/`Pillow`/`openpyxl`/`python-docx`/`xlrd`/`requests`/`playwright`, Node.js 24, `/usr/bin/chromium`, `ffmpeg`, `gs`, `pdftoppm`, and 15 Noto CJK font families).
+  - Supports `action: "probe"` (read-only environment diagnostics) and `action: "exec"` (`python`, `bash`, `node`) with base64 script transport, `input_files` mounting into `/home/user/in/` (sanitized flat basenames, max 8 files, `4 MiB`/file, `6 MiB` total), `cwd: /home/user` execution (`5..120s` timeout), and binary-safe base64 extraction of new/modified `/home/user/out/` files plus allowlisted explicit `output_files` (`4 MiB`/file, `6 MiB` total, max 10 files).
+- **IndexedDB `v4` Artifact Store (`../src/js/db.js`)**: Added `artifacts` object store (`keyPath: 'id'`, indexes `convId` and `createdAt`) with `putArtifact`, `getArtifact`, `deleteArtifact`, and `deleteArtifactsByConv` (invoked on conversation deletion). Binary `Blob`s are strictly isolated from conversation JSON and LLM message history.
+- **Attachment Handoff & Plugin Registration (`../src/js/attachments.js`, `../src/js/app.js`, `../src/js/plugins.js`, `../src/js/chat.js`)**:
+  - Transient `_rawFile` references (`<= 4 MiB`) are stripped before persisting `userMsg` and passed once per turn into `code_sandbox` (`defaultEnabled: false`, uncached) so uploaded files are analyzed directly at `/home/user/in/<filename>`.
+  - `code_sandbox.execute()` converts returned base64 payloads into IndexedDB `Blob`s via chunked encoding and exposes only `{ id, name, mime, size }` metadata through `getArtifacts()`.
+  - `chat.js` collects, deduplicates, live-renders, and persists `msg.artifacts` across normal, partial, and flushed messages.
+- **File Artifact Card UI & Shared Badges (`../src/js/ui.js`, `../src/styles.css`, `../src/js/i18n.js`, `../src/js/share.js`)**:
+  - `createArtifactsElement()` renders inline image previews (click to lightbox) and minimalist download cards (format badge, filename, byte size, one-click Blob download) with dark/light/mobile responsiveness.
+  - Shared static HTML snapshots (`share.js`) display compact read-only `.share-artifact-pill` metadata badges without embedding multi-MB binary payloads.

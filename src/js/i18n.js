@@ -218,6 +218,11 @@ export const TRANSLATIONS = {
       imageCancelled: '已取消图像生成。',
       imageFailed: '图像生成失败：{message}',
       partialSavedNotice: '连接已中断 · 已保留部分回复（可直接续聊或重新生成）',
+      artifactDownload: '下载',
+      artifactExpired: '本地文件缓存已过期或被清理',
+      artifactCountOne: '1 个文件',
+      artifactCount: '{count} 个文件',
+      artifactPreviewAlt: '生成图像：{name}',
     },
     pluginsModal: {
       title: '扩展插件与智能工具',
@@ -697,6 +702,11 @@ export const TRANSLATIONS = {
       imageCancelled: 'Image generation cancelled.',
       imageFailed: 'Image generation failed: {message}',
       partialSavedNotice: 'Connection interrupted · Partial response saved (continue chatting or regenerate)',
+      artifactDownload: 'Download',
+      artifactExpired: 'Local file copy is unavailable or expired',
+      artifactCountOne: '1 file',
+      artifactCount: '{count} files',
+      artifactPreviewAlt: 'Generated image: {name}',
     },
     pluginsModal: {
       title: 'Extensions & Smart Tools',

@@ -11,7 +11,7 @@ import {
   estimateTextTokens,
 } from './compaction.js';
 import { renderMd, renderParts } from './markdown.js';
-import { appendBubble, createActivityTraceElement, updateActivityTraceElement, createActionsToolbar, createImageCard, TitleExtractor, toast, updateSidebarFooter } from './ui.js';
+import { appendBubble, createActivityTraceElement, updateActivityTraceElement, createArtifactsElement, createActionsToolbar, createImageCard, TitleExtractor, toast, updateSidebarFooter } from './ui.js';
 import { t } from './i18n.js';
 
 const NETWORK_ERR_RE = /failed to fetch|load failed|networkerror|network error|err_incomplete_chunked_encoding|err_http2_protocol_error/i;
@@ -237,6 +237,22 @@ export function renderSessionBody(session, isFinal = false) {
     session.mountedTextEl = null;
     session.lastRenderedTextKey = '';
   }
+
+  if (Array.isArray(session.activeArtifacts) && session.activeArtifacts.length > 0) {
+    const artKey = session.activeArtifacts.map((a) => a.id).join(',');
+    if (!session.mountedArtifactsEl || session.mountedArtifactsEl.parentNode !== col || session.lastRenderedArtifactsKey !== artKey) {
+      const nextArtEl = createArtifactsElement(session.activeArtifacts);
+      if (nextArtEl) {
+        if (session.mountedArtifactsEl && session.mountedArtifactsEl.parentNode === col && typeof col.replaceChild === 'function') {
+          col.replaceChild(nextArtEl, session.mountedArtifactsEl);
+        } else {
+          col.appendChild(nextArtEl);
+        }
+        session.mountedArtifactsEl = nextArtEl;
+        session.lastRenderedArtifactsKey = artKey;
+      }
+    }
+  }
 }
 
 function scheduleSessionRender(session, isFinal = false) {
@@ -284,6 +300,8 @@ export function detachSessionDom(convId) {
   session.mountedTraceEl = null;
   session.mountedTextEl = null;
   session.lastRenderedTextKey = '';
+  session.mountedArtifactsEl = null;
+  session.lastRenderedArtifactsKey = '';
   session.mountedSkeletonEl = null;
 }
 
@@ -354,6 +372,7 @@ export function flushActiveSessionsToDB() {
       trace: (session.trace && session.trace.length) ? session.trace.slice() : undefined,
       thinkingMs: elapsedMs || undefined,
       sources: (session.activeSources && session.activeSources.length) ? session.activeSources.slice() : undefined,
+      artifacts: (session.activeArtifacts && session.activeArtifacts.length) ? session.activeArtifacts.slice() : undefined,
       usage,
       model: session.config.model || undefined,
       partial: true,
@@ -403,6 +422,8 @@ export async function executeAssistantStream(userMsg, options = {}) {
     firstContentAt: null,
     thinkingMs: 0,
     activeSources: [],
+    activeArtifacts: [],
+    sandboxInputsMounted: false,
     isSearching: false,
     searchStatusText: '',
     capturedUsage: null,
@@ -412,6 +433,8 @@ export async function executeAssistantStream(userMsg, options = {}) {
     mountedTraceEl: null,
     mountedTextEl: null,
     lastRenderedTextKey: '',
+    mountedArtifactsEl: null,
+    lastRenderedArtifactsKey: '',
     mountedSkeletonEl: null,
     rafId: null,
   };
@@ -716,7 +739,12 @@ export async function executeAssistantStream(userMsg, options = {}) {
 
           let succeeded = false;
           try {
-            pluginResult = await plugin.execute(fnArgs, config.token, { searchDepth: config.searchDepth });
+            pluginResult = await plugin.execute(fnArgs, config.token, {
+              searchDepth: config.searchDepth,
+              convId: c.id,
+              pendingSandboxInputs: !session.sandboxInputsMounted ? (options.sandboxInputFiles || []) : [],
+              markSandboxInputsMounted: () => { session.sandboxInputsMounted = true; },
+            });
             succeeded = true;
           } catch (err) {
             failed = true;
@@ -757,6 +785,18 @@ export async function executeAssistantStream(userMsg, options = {}) {
               session.activeSources.push(s);
             }
           });
+        }
+
+        if (typeof plugin.getArtifacts === 'function') {
+          const newArtifacts = plugin.getArtifacts(pluginResult) || [];
+          let addedArt = false;
+          newArtifacts.forEach((art) => {
+            if (art && art.id && !session.activeArtifacts.some((existing) => existing.id === art.id)) {
+              session.activeArtifacts.push(art);
+              addedArt = true;
+            }
+          });
+          if (addedArt) scheduleSessionRender(session, false);
         }
 
         toolResultContent = plugin.formatToolResult(pluginResult);
@@ -811,7 +851,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
     if (session.deleted) return;
     freezeThinkingClock();
     scheduleSessionRender(session, true);
-    if (session.acc || session.reasonAcc || session.trace.length) {
+    if (session.acc || session.reasonAcc || session.trace.length || session.activeArtifacts.length) {
       const finalUsage = session.capturedUsage
         ? (session.basePromptTokens > 0
             ? { ...session.capturedUsage, base_prompt_tokens: session.basePromptTokens }
@@ -825,6 +865,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
         trace: session.trace.length ? session.trace : undefined,
         thinkingMs: session.thinkingMs || undefined,
         sources: (session.activeSources && session.activeSources.length) ? session.activeSources : undefined,
+        artifacts: (session.activeArtifacts && session.activeArtifacts.length) ? session.activeArtifacts : undefined,
         usage: finalUsage,
         model: config.model || undefined,
         createdAt: Date.now()
@@ -869,7 +910,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
     freezeThinkingClock();
     scheduleSessionRender(session, true);
 
-    const hasPartial = Boolean(session.acc || session.reasonAcc || session.trace.length);
+    const hasPartial = Boolean(session.acc || session.reasonAcc || session.trace.length || session.activeArtifacts.length);
     const persistPartialMessage = async (markPartial) => {
       const partialUsage = session.capturedUsage
         ? (session.basePromptTokens > 0
@@ -884,6 +925,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
         trace: session.trace.length ? session.trace : undefined,
         thinkingMs: session.thinkingMs || undefined,
         sources: (session.activeSources && session.activeSources.length) ? session.activeSources : undefined,
+        artifacts: (session.activeArtifacts && session.activeArtifacts.length) ? session.activeArtifacts : undefined,
         usage: partialUsage,
         model: config.model || undefined,
         partial: markPartial ? true : undefined,
@@ -963,6 +1005,8 @@ export async function executeImageGeneration(userMsg, options = {}) {
     firstContentAt: null,
     thinkingMs: 0,
     activeSources: [],
+    activeArtifacts: [],
+    sandboxInputsMounted: false,
     isSearching: false,
     searchStatusText: '',
     capturedUsage: null,
@@ -972,6 +1016,8 @@ export async function executeImageGeneration(userMsg, options = {}) {
     mountedTraceEl: null,
     mountedTextEl: null,
     lastRenderedTextKey: '',
+    mountedArtifactsEl: null,
+    lastRenderedArtifactsKey: '',
     mountedSkeletonEl: null,
     rafId: null,
   };

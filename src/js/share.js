@@ -39,6 +39,7 @@ export function extractDyads(conv) {
         asstModel: '',
         asstUsage: null,
         asstSources: [],
+        asstArtifacts: [],
         asstImageMeta: null,
       };
 
@@ -55,6 +56,7 @@ export function extractDyads(conv) {
           dyad.asstModel = asst.model || state.model || '';
           dyad.asstUsage = asst.usage || null;
           dyad.asstSources = Array.isArray(asst.sources) ? asst.sources : [];
+          dyad.asstArtifacts = Array.isArray(asst.artifacts) ? asst.artifacts : [];
           if (asst.type === 'image') {
             dyad.asstImageMeta = {
               imageId: asst.imageId,
@@ -380,6 +382,16 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
       asstContentHtml = `<div class="msg-text">${renderMd(d.asstText)}</div>`;
     }
 
+    let asstArtifactsHtml = '';
+    if (Array.isArray(d.asstArtifacts) && d.asstArtifacts.length) {
+      const artItems = d.asstArtifacts.map((a) => {
+        const aName = (a && a.name) || 'file';
+        const aExt = (aName.includes('.') ? aName.split('.').pop() : 'FILE').slice(0, 4).toUpperCase();
+        return `<span class="share-artifact-pill"><span class="share-artifact-ext">${esc(aExt)}</span><span class="share-artifact-name" title="${esc(aName)}">${esc(aName)}</span><span class="share-artifact-size">${esc(formatSize((a && a.size) || 0))}</span></span>`;
+      }).join('');
+      asstArtifactsHtml = `<div class="share-artifacts">${artItems}</div>`;
+    }
+
     // Metrics tag
     let metricsHtml = '';
     if (includeMetrics) {
@@ -412,6 +424,7 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
           <div class="asst-bubble">
             ${activityHtml}
             ${asstContentHtml}
+            ${asstArtifactsHtml}
 
             <!-- Assistant Footer: Metrics, Compact Sources Pill and Circular Copy Button -->
             <div class="asst-footer">
@@ -1018,6 +1031,46 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
       background: var(--card-bg);
       border: 1px solid var(--line-soft);
       border-radius: 10px;
+    }
+    .share-artifacts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0 4px;
+    }
+    .share-artifact-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: var(--card-bg);
+      border: 1px solid var(--line-soft);
+      font-size: 12px;
+      color: var(--fg-dim);
+    }
+    .share-artifact-ext {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--inline-code-bg);
+      color: var(--fg);
+      flex-shrink: 0;
+    }
+    .share-artifact-name {
+      color: var(--fg);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 220px;
+    }
+    .share-artifact-size {
+      font-size: 11px;
+      color: var(--fg-faint);
+      flex-shrink: 0;
     }
     .sources-list { display: flex; flex-direction: column; gap: 5px; }
     .source-item {

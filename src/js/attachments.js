@@ -949,21 +949,33 @@ export function processIncomingFiles(fileList, currentAttachments, canVision, on
     files = files.slice(0, 8 - currentAttachments.length);
   }
 
+  const MAX_SANDBOX_RAW_FILE_BYTES = 4 * 1024 * 1024;
+  const attachRawRef = (item, file) => {
+    if (item && file && typeof file.size === 'number' && file.size <= MAX_SANDBOX_RAW_FILE_BYTES) {
+      item._rawFile = file;
+    }
+    return item;
+  };
+
   const tasks = files.map((file) => {
     if (FileTextExtractor.isImageFile(file)) {
       if (!canVision) {
         if (onToast) onToast(t('attachments.unsupportedImage', { name: file.name }), 'info');
         return Promise.resolve(null);
       }
-      return ImageProcessor.processFile(file).catch((err) => {
-        if (onToast) onToast(t('attachments.imageFail', { name: file.name, error: err.message }), 'error');
-        return null;
-      });
+      return ImageProcessor.processFile(file)
+        .then((item) => attachRawRef(item, file))
+        .catch((err) => {
+          if (onToast) onToast(t('attachments.imageFail', { name: file.name, error: err.message }), 'error');
+          return null;
+        });
     } else {
-      return FileTextExtractor.processFile(file, { canVision }).catch((err) => {
-        if (onToast) onToast(t('attachments.fileFail', { name: file.name, error: err.message }), 'error');
-        return null;
-      });
+      return FileTextExtractor.processFile(file, { canVision })
+        .then((item) => attachRawRef(item, file))
+        .catch((err) => {
+          if (onToast) onToast(t('attachments.fileFail', { name: file.name, error: err.message }), 'error');
+          return null;
+        });
     }
   });
 

@@ -1833,6 +1833,19 @@ export function send() {
 
   const MAX_TURN_IMAGES = 16;
   const MAX_TURN_IMAGES_BYTES = 6 * 1024 * 1024;
+  const MAX_SANDBOX_FILES = 8;
+  const MAX_SANDBOX_TOTAL_BYTES = 6 * 1024 * 1024;
+
+  const rawSandboxFiles = [];
+  let sandboxBytes = 0;
+  for (const a of atts) {
+    if (!a || !a._rawFile || rawSandboxFiles.length >= MAX_SANDBOX_FILES) continue;
+    const fSize = typeof a._rawFile.size === 'number' ? a._rawFile.size : 0;
+    if (sandboxBytes + fSize > MAX_SANDBOX_TOTAL_BYTES) continue;
+    rawSandboxFiles.push({ name: a.name || a._rawFile.name || 'input', file: a._rawFile });
+    sandboxBytes += fSize;
+  }
+
   const canSendVision = !meta || hasVision(meta);
   const docImages = canSendVision
     ? rawFiles.flatMap((f) => (Array.isArray(f.extractedImages) ? f.extractedImages : []))
@@ -1841,17 +1854,19 @@ export function send() {
   let imageBytes = 0;
   for (const img of directImages) {
     if (images.length >= MAX_TURN_IMAGES) break;
-    images.push(img);
-    imageBytes += (img && img.dataUrl ? img.dataUrl.length : 0);
+    const { _rawFile, ...cleanImg } = img;
+    images.push(cleanImg);
+    imageBytes += (cleanImg && cleanImg.dataUrl ? cleanImg.dataUrl.length : 0);
   }
   for (const img of docImages) {
     if (images.length >= MAX_TURN_IMAGES) break;
     const len = img && img.dataUrl ? img.dataUrl.length : 0;
     if (imageBytes + len > MAX_TURN_IMAGES_BYTES) continue;
-    images.push(img);
+    const { _rawFile, ...cleanImg } = img;
+    images.push(cleanImg);
     imageBytes += len;
   }
-  const files = rawFiles.map(({ extractedImages, ...rest }) => {
+  const files = rawFiles.map(({ extractedImages, _rawFile, ...rest }) => {
     const imageCount = Array.isArray(extractedImages) ? extractedImages.length : 0;
     return imageCount > 0 ? { ...rest, imageCount } : rest;
   });
@@ -1885,6 +1900,14 @@ export function send() {
     }).join('\n\n');
 
     fullPrompt = fileContextBlocks + (text ? '\n\n' + text : (state.lang === 'en' ? '\n\nPlease analyze the uploaded file contents above.' : '\n\n请分析以上文件内容。'));
+  }
+
+  if (PluginRegistry.isEnabled('code_sandbox') && rawSandboxFiles.length > 0) {
+    const mountedList = rawSandboxFiles.map((f) => `/home/user/in/${f.name}`).join(', ');
+    const sandboxNote = state.lang === 'en'
+      ? `[Cloud Code Sandbox note: the raw uploaded files will be mounted at ${mountedList} when you call code_sandbox.]`
+      : `[云端代码沙箱提示：调用 code_sandbox 时，原始上传文件将自动挂载至 ${mountedList}。]`;
+    fullPrompt = fullPrompt ? `${fullPrompt}\n\n${sandboxNote}` : sandboxNote;
   }
 
   if (first && !c.customTitle) {
@@ -1922,6 +1945,7 @@ export function send() {
   } else {
     executeAssistantStream(userMsg, {
       conversation: c,
+      sandboxInputFiles: rawSandboxFiles,
       onUpdateConvList: renderConvList,
       onRegenerate: regenerateFrom,
       onSyncSend: syncSend,

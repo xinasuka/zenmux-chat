@@ -1,10 +1,37 @@
 // js/plugins.js
 // Centralized Plugin Registry, Tool Calling Schema Management, and Multiplexed Tool Execution.
 
-import { getHostname, getSearchCountByDepth, state } from './state.js';
+import { getHostname, getSearchCountByDepth, state, uid, formatSize } from './state.js';
 import { MemoryStore } from './memory.js';
+import { ZenMuxDB } from './db.js';
 
 export const LS_ACTIVE_PLUGINS = 'zm.plugins.active';
+
+function base64ToBlob(b64, mime = 'application/octet-stream') {
+  const binary = atob(String(b64 || ''));
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
+async function fileToBase64(file) {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const parts = [];
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + 0x8000)));
+  }
+  return btoa(parts.join(''));
+}
+
+function buildMakersConversationId(convId) {
+  const safe = String(convId || '').replace(/[^0-9a-zA-Z._-]/g, '');
+  if (safe) return `conv_${safe}`.slice(0, 36);
+  return `conv_${uid().replace(/[^0-9a-zA-Z._-]/g, '')}`.slice(0, 36);
+}
 
 const ALL_PLUGINS = [
   {
@@ -906,6 +933,172 @@ const ALL_PLUGINS = [
     }
   },
   {
+    id: 'code_sandbox',
+    name: { zh: '云端代码沙箱', en: 'Cloud Code Sandbox' },
+    provider: 'EdgeOne Sandbox',
+    category: 'compute',
+    icon: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><polyline points="7 9 10 12 7 15"></polyline><line x1="12" y1="15" x2="17" y2="15"></line></svg>`,
+    description: {
+      zh: '在云端隔离 Linux 沙箱中运行 Python / Node.js / Bash，分析上传文件并生成可下载的 PDF、Word、Excel、PPT 与图表',
+      en: 'Run Python, Node.js, or Bash in an isolated cloud Linux VM to analyze uploaded files and generate downloadable PDF, DOCX, XLSX, PPTX, and charts'
+    },
+    defaultEnabled: false,
+    toolSchema: {
+      type: 'function',
+      function: {
+        name: 'code_sandbox',
+        description: 'Execute Python 3.12, Bash, or Node.js 24 inside an isolated persistent Debian 13 Linux VM (/home/user, 3 vCPU, 4 GB RAM, ~844 MB free disk) bound to this conversation. Pre-installed Python packages: numpy, pandas, scipy, matplotlib, Pillow, openpyxl, python-docx, xlrd, requests, playwright. Pre-installed binaries: /usr/bin/chromium (v156), ffmpeg, gs, pdftoppm, node 24, npm 11. All 15 Noto CJK font families (Noto Sans/Serif/Mono CJK SC/TC/HK/JP/KR) are pre-installed. For extra packages like python-pptx, pypdf, or reportlab, run `pip install --no-cache-dir <pkg>` in bash (user-space). Any files uploaded by the user in this turn are mounted at /home/user/in/<filename>. Save any deliverables meant for the user inside /home/user/out/ (they are exported automatically as downloadable cards; binary bytes are never placed in chat context). For crisp Chinese/bilingual PDF reports, write styled HTML and run `chromium --headless --no-sandbox --disable-gpu --print-to-pdf=/home/user/out/<name>.pdf /tmp/<name>.html`.',
+        parameters: {
+          type: 'object',
+          properties: {
+            language: {
+              type: 'string',
+              enum: ['python', 'bash', 'node'],
+              description: 'Execution runtime: "python" (Python 3.12), "bash" (shell / pip install / chromium), or "node" (Node.js 24).'
+            },
+            code: {
+              type: 'string',
+              description: 'The Python script, Bash command, or Node.js script to execute inside /home/user.'
+            },
+            output_files: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'Optional explicit file paths (inside /home/user/ or /tmp/) to export alongside auto-detected files in /home/user/out/.'
+            },
+            timeout: {
+              type: 'integer',
+              description: 'Optional execution timeout in seconds (5 to 120, default 60).'
+            }
+          },
+          required: ['language', 'code']
+        }
+      }
+    },
+    async execute(args, token, opts = {}) {
+      const language = (args && args.language) ? String(args.language).trim().toLowerCase() : 'python';
+      const code = (args && args.code) ? String(args.code) : '';
+      const payload = { action: 'exec', language, code };
+      if (args && Array.isArray(args.output_files) && args.output_files.length) {
+        payload.output_files = args.output_files;
+      }
+      if (args && args.timeout !== undefined) {
+        payload.timeout = args.timeout;
+      }
+
+      const pendingInputs = Array.isArray(opts.pendingSandboxInputs) ? opts.pendingSandboxInputs : [];
+      if (pendingInputs.length > 0) {
+        const encoded = [];
+        for (const item of pendingInputs) {
+          if (!item || !item.file) continue;
+          try {
+            const b64 = await fileToBase64(item.file);
+            encoded.push({ name: item.name || item.file.name || 'input', base64: b64 });
+          } catch (_) {}
+        }
+        if (encoded.length > 0) {
+          payload.input_files = encoded;
+        }
+      }
+
+      const convId = opts.convId || '';
+      const makersConvId = buildMakersConversationId(convId);
+      const res = await fetch('/api/plugins/sandbox', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Access-Token': token,
+          'Makers-Conversation-Id': makersConvId,
+        },
+        body: JSON.stringify(payload),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j || j.ok === false) {
+        throw new Error((j && j.error) || ('HTTP ' + res.status));
+      }
+
+      if (payload.input_files && payload.input_files.length && typeof opts.markSandboxInputsMounted === 'function') {
+        opts.markSandboxInputsMounted();
+      }
+
+      const artifacts = [];
+      for (const f of (Array.isArray(j.files) ? j.files : [])) {
+        if (!f || !f.base64) continue;
+        try {
+          const mime = f.mime || 'application/octet-stream';
+          const blob = base64ToBlob(f.base64, mime);
+          const id = `art_${uid()}`;
+          const meta = {
+            id,
+            name: f.name || 'file',
+            mime,
+            size: typeof f.size === 'number' ? f.size : blob.size,
+          };
+          await ZenMuxDB.putArtifact({
+            ...meta,
+            convId,
+            blob,
+            createdAt: Date.now(),
+          });
+          artifacts.push(meta);
+        } catch (_) {}
+      }
+
+      return {
+        language,
+        exitCode: typeof j.exitCode === 'number' ? j.exitCode : 0,
+        durationMs: typeof j.durationMs === 'number' ? j.durationMs : 0,
+        stdout: j.stdout || '',
+        stderr: j.stderr || '',
+        stdoutTruncated: Boolean(j.stdoutTruncated),
+        stderrTruncated: Boolean(j.stderrTruncated),
+        mountedInputFiles: Array.isArray(j.mountedInputFiles) ? j.mountedInputFiles : [],
+        artifacts,
+        skippedFiles: Array.isArray(j.skippedFiles) ? j.skippedFiles : [],
+      };
+    },
+    formatCoTMarker(args, data) {
+      const lang = (data && data.language) || (args && args.language) || 'python';
+      const ms = (data && data.durationMs !== undefined) ? ` (${data.durationMs}ms)` : '';
+      const fCount = (data && Array.isArray(data.artifacts)) ? data.artifacts.length : 0;
+      if (state && state.lang === 'en') {
+        const fTag = fCount ? `, ${fCount} file${fCount === 1 ? '' : 's'} exported` : '';
+        return `\n\n> ✦ **Cloud Code Sandbox** [${lang}]${ms}${fTag}\n\n`;
+      }
+      const fTagZh = fCount ? `，生成 ${fCount} 个文件` : '';
+      return `\n\n> ✦ **已在云端沙箱执行** [${lang}]${ms}${fTagZh}\n\n`;
+    },
+    formatToolResult(data) {
+      if (!data) return 'Sandbox execution returned no data.';
+      const parts = [
+        `Exit Code: ${data.exitCode} (${data.durationMs || 0}ms, runtime: ${data.language || 'python'})`,
+      ];
+      if (Array.isArray(data.mountedInputFiles) && data.mountedInputFiles.length) {
+        parts.push(`Mounted input files: ${data.mountedInputFiles.map((f) => f.path || f.name).join(', ')}`);
+      }
+      if (data.stdout) {
+        parts.push(`Stdout${data.stdoutTruncated ? ' (truncated)' : ''}:\n${data.stdout}`);
+      }
+      if (data.stderr) {
+        parts.push(`Stderr${data.stderrTruncated ? ' (truncated)' : ''}:\n${data.stderr}`);
+      }
+      if (Array.isArray(data.artifacts) && data.artifacts.length) {
+        const list = data.artifacts.map((a) => `- ${a.name} (${a.mime}, ${formatSize(a.size)})`).join('\n');
+        parts.push(`Exported files (now displayed as downloadable cards to the user; do not paste raw base64):\n${list}`);
+      }
+      if (Array.isArray(data.skippedFiles) && data.skippedFiles.length) {
+        const list = data.skippedFiles.map((s) => `- ${s.name || s.path}: ${s.reason}`).join('\n');
+        parts.push(`Skipped files:\n${list}`);
+      }
+      return parts.join('\n\n');
+    },
+    getSources() {
+      return [];
+    },
+    getArtifacts(data) {
+      return (data && Array.isArray(data.artifacts)) ? data.artifacts : [];
+    }
+  },
+  {
     id: 'wsa_fetch',
     name: { zh: '元宝网页解析', en: 'Yuanbao Web Fetch' },
     provider: 'Tencent WSA',
@@ -1408,6 +1601,16 @@ export class PluginRegistry {
           doneLabel: isEn ? 'Ran code' : '已执行代码',
           query: firstNonEmptyLine(safeArgs.code),
         };
+      case 'code_sandbox': {
+        const lang = safeArgs.language ? String(safeArgs.language).toLowerCase() : 'python';
+        const firstLine = firstNonEmptyLine(safeArgs.code);
+        return {
+          iconKey: 'sandbox',
+          activeLabel: isEn ? 'Running in cloud sandbox' : '正在云端沙箱运行',
+          doneLabel: isEn ? 'Ran in cloud sandbox' : '已在云端沙箱运行',
+          query: firstLine ? `[${lang}] ${firstLine}` : `[${lang}]`,
+        };
+      }
       case 'manage_memory':
         return {
           iconKey: 'memory',
@@ -1430,6 +1633,22 @@ export class PluginRegistry {
     let base = '';
     if (failed || (result && result.error)) {
       base = isEn ? 'Failed' : '失败';
+    } else if (plugin && typeof plugin.getArtifacts === 'function') {
+      let artifacts = [];
+      try {
+        artifacts = plugin.getArtifacts(result) || [];
+      } catch (_) {
+        artifacts = [];
+      }
+      if (artifacts.length > 0) {
+        base = isEn
+          ? (artifacts.length === 1 ? '1 file' : `${artifacts.length} files`)
+          : `生成 ${artifacts.length} 个文件`;
+      } else if (result && typeof result.exitCode === 'number' && result.exitCode !== 0) {
+        base = isEn ? `Exit ${result.exitCode}` : `退出码 ${result.exitCode}`;
+      } else {
+        base = isEn ? 'Done' : '完成';
+      }
     } else if (plugin && typeof plugin.getSources === 'function') {
       let sources = [];
       try {

@@ -2,10 +2,11 @@
 // High-performance asynchronous IndexedDB persistence layer for conversations and generated image assets.
 
 const DB_NAME = 'ZenMuxChatDB';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE_CONV = 'conversations';
 const STORE_IMAGES = 'images';
 const STORE_TOOL_CACHE = 'tool_cache';
+const STORE_ARTIFACTS = 'artifacts';
 const TOOL_CACHE_MAX_ENTRIES = 200;
 
 export const ZenMuxDB = {
@@ -33,6 +34,11 @@ export const ZenMuxDB = {
           const cacheStore = db.createObjectStore(STORE_TOOL_CACHE, { keyPath: 'key' });
           cacheStore.createIndex('expiresAt', 'expiresAt', { unique: false });
           cacheStore.createIndex('cachedAt', 'cachedAt', { unique: false });
+        }
+        if (!db.objectStoreNames.contains(STORE_ARTIFACTS)) {
+          const artStore = db.createObjectStore(STORE_ARTIFACTS, { keyPath: 'id' });
+          artStore.createIndex('convId', 'convId', { unique: false });
+          artStore.createIndex('createdAt', 'createdAt', { unique: false });
         }
       };
       req.onsuccess = (e) => {
@@ -91,10 +97,88 @@ export const ZenMuxDB = {
         const tx = db.transaction([STORE_CONV], 'readwrite');
         const store = tx.objectStore(STORE_CONV);
         const req = store.delete(id);
+        req.onsuccess = () => {
+          this.deleteArtifactsByConv(id).catch(() => {});
+          resolve();
+        };
+        req.onerror = (e) => reject(e.target.error);
+      });
+    });
+  },
+
+  // Binary Sandbox artifact storage in IndexedDB (never stored inside conversation JSON)
+  putArtifact(record) {
+    if (!record || !record.id) return Promise.resolve(null);
+    const entry = {
+      id: record.id,
+      convId: record.convId || '',
+      name: record.name || 'file',
+      mime: record.mime || 'application/octet-stream',
+      size: typeof record.size === 'number' ? record.size : (record.blob ? record.blob.size : 0),
+      blob: record.blob || null,
+      createdAt: record.createdAt || Date.now(),
+    };
+    return this.init().then((db) => {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction([STORE_ARTIFACTS], 'readwrite');
+        const store = tx.objectStore(STORE_ARTIFACTS);
+        const req = store.put(entry);
+        req.onsuccess = () => resolve(entry);
+        req.onerror = (e) => reject(e.target.error);
+      });
+    });
+  },
+
+  getArtifact(id) {
+    if (!id) return Promise.resolve(null);
+    return this.init().then((db) => {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction([STORE_ARTIFACTS], 'readonly');
+        const store = tx.objectStore(STORE_ARTIFACTS);
+        const req = store.get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = (e) => reject(e.target.error);
+      });
+    });
+  },
+
+  deleteArtifact(id) {
+    if (!id) return Promise.resolve();
+    return this.init().then((db) => {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction([STORE_ARTIFACTS], 'readwrite');
+        const store = tx.objectStore(STORE_ARTIFACTS);
+        const req = store.delete(id);
         req.onsuccess = () => resolve();
         req.onerror = (e) => reject(e.target.error);
       });
     });
+  },
+
+  deleteArtifactsByConv(convId) {
+    if (!convId) return Promise.resolve();
+    return this.init().then((db) => {
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction([STORE_ARTIFACTS], 'readwrite');
+          const store = tx.objectStore(STORE_ARTIFACTS);
+          const idx = store.index('convId');
+          const req = idx.openCursor(IDBKeyRange.only(convId));
+          req.onsuccess = (e) => {
+            const cursor = e.target.result;
+            if (cursor) {
+              cursor.delete();
+              cursor.continue();
+            }
+          };
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+          req.onerror = () => resolve();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }).catch(() => {});
   },
 
   // Binary Image asset storage in IndexedDB (zero remote server footprint)
