@@ -176,7 +176,6 @@
   .conv-section.is-collapsed .conv-section-chevron{transform:rotate(0deg)}
   .conv-section.is-collapsed .conv-section-items{display:none}
   .conv-btn.pin.is-pinned{color:var(--accent)}
-  .conv-more-btn{display:none}
   .conv{
     padding:8px 10px;border-radius:9px;font-size:14px;color:var(--fg-dim);
     cursor:pointer;display:flex;align-items:center;gap:6px;
@@ -207,28 +206,6 @@
     font-size:11.5px;color:var(--fg-dim);
     background:rgba(150,150,160,.1);border:1px solid var(--line-soft);
   }
-  .conv .actions{
-    display:flex;align-items:center;gap:3px;opacity:0;pointer-events:none;transition:opacity .15s;flex:0 0 auto;
-  }
-  .conv:hover .actions,
-  .conv:focus-within .actions{opacity:1;pointer-events:auto}
-  @media (hover: none), (max-width: 768px){
-    .conv-more-btn{
-      display:inline-flex;width:28px;height:28px;color:var(--fg-faint);flex:0 0 auto;
-    }
-    .conv .actions{
-      display:none;opacity:1;pointer-events:auto;gap:4px;
-    }
-    .conv.actions-open .conv-more-btn{
-      display:none;
-    }
-    .conv.actions-open .actions{
-      display:flex;
-    }
-    .conv.actions-open .conv-btn{
-      width:28px;height:28px;
-    }
-  }
   .conv-btn{
     background:transparent;border:0;color:var(--fg-faint);width:24px;height:24px;
     border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;
@@ -238,6 +215,31 @@
   .conv-btn:hover{color:var(--fg);background:rgba(150,150,160,.12)}
   .conv-btn:active{transform:scale(.92)}
   .conv-btn.del:hover{color:var(--danger);background:rgba(226,75,74,.15)}
+  .conv-btn.conv-more-btn{display:none}
+  .conv .actions{
+    display:none;align-items:center;gap:3px;flex:0 0 auto;
+  }
+  .conv:hover .actions,
+  .conv:focus-within .actions{display:flex}
+  @media (max-width: 768px){
+    .conv:hover .actions,
+    .conv:focus-within .actions{display:none}
+    .conv-btn.conv-more-btn{
+      display:inline-flex;width:28px;height:28px;color:var(--fg-faint);flex:0 0 auto;
+    }
+    .conv .actions{
+      display:none;gap:4px;
+    }
+    .conv.actions-open .conv-btn.conv-more-btn{
+      display:none;
+    }
+    .conv.actions-open .actions{
+      display:flex;
+    }
+    .conv.actions-open .conv-btn{
+      width:28px;height:28px;
+    }
+  }
   .conv-edit-input{
     flex:1;background:var(--bg-elev);border:1px solid var(--accent);border-radius:6px;
     color:var(--fg);font:inherit;font-size:13px;padding:3px 6px;outline:none;min-width:0;

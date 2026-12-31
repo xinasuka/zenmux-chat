@@ -615,6 +615,9 @@ export function syncEffort() {
   const unknown = !m;
   const show = can || unknown;
   el.effort.disabled = !show;
+  if (el.effort.dataset) {
+    el.effort.dataset.capability = can ? 'supported' : (unknown ? 'loading' : 'unsupported');
+  }
   el.effort.title = can
     ? t('params.effortTitleSupported')
     : (unknown ? t('params.effortTitleLoading') : t('params.effortTitleUnsupported'));

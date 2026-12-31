@@ -1356,8 +1356,13 @@ export function initParamPickers() {
         panel.style.setProperty('--effort-fill-width', idx === 0 ? '0px' : `calc(28px + (100% - 28px) * ${ratio})`);
 
         const titleText = t(step.titleKey);
+        const descText = t(step.descKey);
+        if (!sel.disabled && !(sel.dataset && sel.dataset.capability === 'loading')) {
+          btn.title = descText;
+          sel.title = descText;
+        }
         if (sliderTitleEl) sliderTitleEl.textContent = titleText;
-        if (sliderSubEl) sliderSubEl.textContent = t(step.descKey);
+        if (sliderSubEl) sliderSubEl.textContent = descText;
         if (sliderScaleLeftEl) sliderScaleLeftEl.textContent = t('params.effortLevelOff');
         if (sliderScaleRightEl) sliderScaleRightEl.textContent = t('params.effortLevelXhigh');
         if (sliderTrackEl) {
