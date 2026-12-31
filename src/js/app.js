@@ -165,13 +165,16 @@ export function syncSend() {
   }
 }
 
+const NEW_CHAT_DRAFT_KEY = '__new_chat__';
+
 function saveCurrentDraft() {
-  if (!state.currentId || !el.input) return;
+  if (!el.input) return;
+  const draftKey = state.currentId || NEW_CHAT_DRAFT_KEY;
   const val = el.input.value;
   if (val && val.length > 0) {
-    state.drafts.set(state.currentId, val);
+    state.drafts.set(draftKey, val);
   } else {
-    state.drafts.delete(state.currentId);
+    state.drafts.delete(draftKey);
   }
 }
 
@@ -188,9 +191,9 @@ function resetPluginsViewDom() {
 
 export function switchConversation(targetConv) {
   if (!targetConv) return;
-  if (state.currentId && state.currentId !== targetConv.id) {
+  if (state.currentId !== targetConv.id) {
     saveCurrentDraft();
-    detachSessionDom(state.currentId);
+    if (state.currentId) detachSessionDom(state.currentId);
   }
   resetPluginsViewDom();
   state.currentId = targetConv.id;
@@ -1680,30 +1683,30 @@ export function renderConvList(opts = {}) {
 }
 
 export function createNewConversation() {
+  if (!state.currentId && !state.currentConv) {
+    resetPluginsViewDom();
+    if (el.input && !isMobileScreen() && typeof el.input.focus === 'function') {
+      el.input.focus();
+    }
+    return Promise.resolve(null);
+  }
   saveCurrentDraft();
   if (state.currentId) detachSessionDom(state.currentId);
-  const c = {
-    id: uid(),
-    title: t('sidebar.newChatTitle') || '新对话',
-    messages: [],
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  };
-  return ZenMuxDB.putConversation(c).then(() => {
-    state.conversations.unshift(c);
-    state.currentId = c.id;
-    state.currentConv = c;
-    resetPluginsViewDom();
-    localStorage.setItem(LS.cur, c.id);
-    if (el.input) {
-      el.input.value = '';
-      autoGrow();
+  state.currentId = null;
+  state.currentConv = null;
+  resetPluginsViewDom();
+  localStorage.removeItem(LS.cur);
+  if (el.input) {
+    el.input.value = state.drafts.get(NEW_CHAT_DRAFT_KEY) || '';
+    autoGrow();
+    if (!isMobileScreen() && typeof el.input.focus === 'function') {
+      el.input.focus();
     }
-    renderConvList();
-    renderThread();
-    syncSend();
-    return c;
-  });
+  }
+  renderConvList();
+  renderThread();
+  syncSend();
+  return Promise.resolve(null);
 }
 
 export function loadAllConversations() {
@@ -1712,16 +1715,22 @@ export function loadAllConversations() {
     if (!list.length) {
       return createNewConversation();
     }
-    const found = list.find((c) => c.id === state.currentId);
-    if (!found) {
-      state.currentId = list[0].id;
-      state.currentConv = list[0];
+    if (state.currentId) {
+      const found = list.find((c) => c.id === state.currentId);
+      if (!found) {
+        state.currentId = list[0].id;
+        state.currentConv = list[0];
+      } else {
+        state.currentConv = found;
+      }
+      localStorage.setItem(LS.cur, state.currentId);
     } else {
-      state.currentConv = found;
+      state.currentId = null;
+      state.currentConv = null;
     }
-    localStorage.setItem(LS.cur, state.currentId);
     renderConvList();
     renderThread();
+    syncSend();
   }).catch((err) => {
     toast(state.lang === 'en' ? `Failed to read session from IndexedDB: ${err.message}` : `读取 IndexedDB 会话失败: ${err.message}`, 'error');
   });
@@ -1871,13 +1880,26 @@ export function send() {
     return imageCount > 0 ? { ...rest, imageCount } : rest;
   });
 
-  const c = state.currentConv;
-  if (!c) return;
+  let c = state.currentConv;
+  if (!c) {
+    c = {
+      id: uid(),
+      title: t('sidebar.newChatTitle') || '新对话',
+      messages: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    state.conversations.unshift(c);
+    state.currentId = c.id;
+    state.currentConv = c;
+    localStorage.setItem(LS.cur, c.id);
+  }
 
   const first = c.messages.length === 0;
 
   if (el.input) el.input.value = '';
   state.drafts.delete(c.id);
+  state.drafts.delete(NEW_CHAT_DRAFT_KEY);
   state.pendingAttachments = [];
   renderAttachments();
   autoGrow();
@@ -1927,6 +1949,7 @@ export function send() {
   c.messages.push(userMsg);
   c.updatedAt = Date.now();
 
+  renderConvList();
   ZenMuxDB.putConversation(c).then(() => {
     renderConvList();
   });
