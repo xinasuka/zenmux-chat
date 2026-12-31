@@ -837,7 +837,6 @@ export function initVoiceDictation({ toast = () => {}, autoGrow = () => {}, sync
     isTranscribing = true;
     stopWaveLoop();
     stopCountdownTimer();
-    drawWaveform();
 
     const composer = typeof document !== "undefined" ? document.getElementById("composer") : null;
     if (composer) composer.classList.add("is-transcribing");

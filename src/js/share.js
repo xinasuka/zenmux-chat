@@ -2,11 +2,11 @@
 // Session Save & Share Engine: Compiles conversations into hermetic standalone HTML snapshots,
 // transcodes binary media to Base64 data URIs, and publishes snapshots via here.now edge gateway.
 
-import { state, el, esc, formatSize } from './state.js';
+import { state, el, esc, formatSize, getHostname } from './state.js';
 import { renderMd } from './markdown.js';
 import { t } from './i18n.js';
 import { ZenMuxDB } from './db.js';
-import { toast } from './ui.js';
+import { toast, TRACE_ICON_SVGS, getMonogramHue, formatThinkingDuration } from './ui.js';
 
 // Embedded authentic ZenChat 48x48 brand icon data URL
 const ZENCHAT_ICON_DATA_URL = 'data:image/png;base64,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';
@@ -34,6 +34,8 @@ export function extractDyads(conv) {
         asstIndex: -1,
         asstText: '',
         asstReasoning: '',
+        asstTrace: [],
+        asstThinkingMs: 0,
         asstModel: '',
         asstUsage: null,
         asstSources: [],
@@ -48,6 +50,8 @@ export function extractDyads(conv) {
           dyad.asstIndex = j;
           dyad.asstText = asst.content || '';
           dyad.asstReasoning = asst.reasoning || '';
+          dyad.asstTrace = Array.isArray(asst.trace) ? asst.trace : [];
+          dyad.asstThinkingMs = Number(asst.thinkingMs) || 0;
           dyad.asstModel = asst.model || state.model || '';
           dyad.asstUsage = asst.usage || null;
           dyad.asstSources = Array.isArray(asst.sources) ? asst.sources : [];
@@ -239,28 +243,120 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
       `;
     }
 
-    // Assistant reasoning
-    let reasoningHtml = '';
-    if (includeReasoning && d.asstReasoning && d.asstReasoning.trim()) {
-      reasoningHtml = `
-        <details class="reasoning-card" open>
-          <summary><span class="sparkle">✦</span> <span>${lang === 'en' ? 'Thinking Process' : '深度思考过程'}</span></summary>
-          <div class="reasoning-body">${renderMd(d.asstReasoning)}</div>
-        </details>
-      `;
+    // Assistant activity trace (modern collapsed rail; backward-compatible with legacy reasoning-only turns)
+    let activityHtml = '';
+    if (includeReasoning) {
+      const rawTrace = Array.isArray(d.asstTrace) && d.asstTrace.length
+        ? d.asstTrace
+        : (d.asstMsg && Array.isArray(d.asstMsg.trace) ? d.asstMsg.trace : []);
+      const rawReasoning = (typeof d.asstReasoning === 'string' && d.asstReasoning.trim())
+        ? d.asstReasoning
+        : (d.asstMsg && typeof d.asstMsg.reasoning === 'string' ? d.asstMsg.reasoning : '');
+      const thinkingMs = Number(d.asstThinkingMs) || Number(d.asstMsg && d.asstMsg.thinkingMs) || 0;
+
+      const traceSteps = [];
+      if (rawTrace.length) {
+        for (const step of rawTrace) {
+          if (!step) continue;
+          if (step.kind === 'thought' && step.text && step.text.trim()) {
+            traceSteps.push({ kind: 'thought', text: step.text });
+          } else if (step.kind === 'tool') {
+            traceSteps.push(step);
+          }
+        }
+      } else if (rawReasoning && rawReasoning.trim()) {
+        traceSteps.push({ kind: 'thought', text: rawReasoning });
+      }
+
+      if (traceSteps.length) {
+        const workedLabel = thinkingMs > 0
+          ? (lang === 'en'
+            ? `Worked for ${formatThinkingDuration(thinkingMs, 'en')}`
+            : `已处理 ${formatThinkingDuration(thinkingMs, 'zh')}`)
+          : (lang === 'en' ? 'Worked' : '已处理');
+        const thoughtLabel = lang === 'en' ? 'Thought' : '思考';
+
+        const stepsHtml = traceSteps.map((step) => {
+          if (step.kind === 'thought') {
+            return `
+              <div class="trace-step trace-thought" data-step-kind="thought">
+                <span class="trace-step-gutter" aria-hidden="true">${TRACE_ICON_SVGS.brain}</span>
+                <details class="trace-thought-details">
+                  <summary class="trace-thought-summary">
+                    <span class="trace-thought-title">${thoughtLabel}</span>
+                    <span aria-hidden="true">${TRACE_ICON_SVGS.thoughtChevron}</span>
+                  </summary>
+                  <div class="trace-thought-body">${renderMd(step.text)}</div>
+                </details>
+              </div>
+            `;
+          }
+          const isError = step.status === 'error';
+          const iconSvg = TRACE_ICON_SVGS[step.iconKey] || TRACE_ICON_SVGS.tool;
+          const stepLabel = step.doneLabel || step.activeLabel || '';
+          const queryVal = step.query || '';
+          const metaVal = step.meta || '';
+          return `
+            <div class="trace-step trace-tool${isError ? ' is-error' : ''}" data-step-kind="tool">
+              <span class="trace-step-gutter" aria-hidden="true">${iconSvg}</span>
+              <div class="trace-step-main trace-tool-row">
+                <span class="trace-tool-label">${esc(stepLabel)}</span>
+                ${queryVal ? `<span class="trace-tool-query" title="${esc(queryVal)}">${esc(queryVal)}</span>` : ''}
+                ${metaVal ? `<span class="trace-tool-meta">${esc(metaVal)}</span>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        activityHtml = `
+          <details class="activity-trace">
+            <summary class="activity-summary">
+              <span class="activity-summary-label">${esc(workedLabel)}</span>
+              <span class="activity-summary-chevron-wrap" aria-hidden="true">${TRACE_ICON_SVGS.chevron}</span>
+            </summary>
+            <div class="activity-rail">${stepsHtml}</div>
+          </details>
+        `;
+      }
     }
 
-    // Assistant reference sources
-    let sourcesHtml = '';
+    // Assistant bottom-right compact sources pill + collapsible drawer
+    let sourcesPillHtml = '';
+    let sourcesDrawerHtml = '';
     if (d.asstSources && d.asstSources.length) {
-      sourcesHtml = `
-        <div class="sources-box">
-          <div class="sources-title">${lang === 'en' ? 'Reference Sources' : '参考来源'} (${d.asstSources.length})</div>
+      const uniqueHosts = [];
+      for (const s of d.asstSources) {
+        const host = s && s.url ? getHostname(s.url) : '';
+        if (host && !uniqueHosts.includes(host)) {
+          uniqueHosts.push(host);
+          if (uniqueHosts.length >= 3) break;
+        }
+      }
+      const dotsHtml = uniqueHosts.map((host) => {
+        const hue = getMonogramHue(host);
+        return `<span class="source-monogram-dot" style="background:hsl(${hue}, 42%, 44%)">${esc(host.charAt(0).toUpperCase() || '·')}</span>`;
+      }).join('');
+      const pillText = d.asstSources.length === 1
+        ? (lang === 'en' ? '1 source' : '1 个来源')
+        : (lang === 'en' ? `${d.asstSources.length} sources` : `${d.asstSources.length} 个来源`);
+      const sourcesTitle = lang === 'en'
+        ? `Sources (${d.asstSources.length})`
+        : `参考来源 (${d.asstSources.length})`;
+
+      sourcesPillHtml = `
+        <button type="button" class="msg-sources-pill" onclick="toggleSources('${d.id}', this)" title="${esc(sourcesTitle)}" aria-expanded="false">
+          <span class="sources-monogram-stack" aria-hidden="true">${dotsHtml}</span>
+          <span>${esc(pillText)}</span>
+        </button>
+      `;
+      sourcesDrawerHtml = `
+        <div class="msg-sources-drawer hide" id="sources-${d.id}">
           <div class="sources-list">
             ${d.asstSources.map((s, idx) => `
               <a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="source-item">
-                <span class="source-num">${idx + 1}</span>
-                <span class="source-title">${esc(s.title || s.url)}</span>
+                <span class="source-index">[${idx + 1}]</span>
+                <span class="source-title" title="${esc(s.title || s.url)}">${esc(s.title || s.url)}</span>
+                <span class="source-domain">${esc(getHostname(s.url))}</span>
               </a>
             `).join('')}
           </div>
@@ -314,17 +410,20 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
         <!-- Assistant Row (Left-aligned, no avatar) -->
         <div class="asst-row">
           <div class="asst-bubble">
-            ${reasoningHtml}
-            ${sourcesHtml}
+            ${activityHtml}
             ${asstContentHtml}
 
-            <!-- Assistant Footer: Metrics and Deflated SVG Sprite Copy Button -->
+            <!-- Assistant Footer: Metrics, Compact Sources Pill and Circular Copy Button -->
             <div class="asst-footer">
               <div class="asst-metrics">${metricsHtml}</div>
-              <button class="turn-copy-btn" onclick="copyDyad('${d.id}', this)" title="${lang === 'en' ? 'Copy interaction' : '复制本轮对话'}" aria-label="${lang === 'en' ? 'Copy interaction' : '复制本轮对话'}">
-                <svg class="zm-icon zm-icon-sm" aria-hidden="true"><use href="#icon-copy"></use></svg>
-              </button>
+              <div class="asst-footer-right">
+                ${sourcesPillHtml}
+                <button class="turn-copy-btn" onclick="copyDyad('${d.id}', this)" title="${lang === 'en' ? 'Copy interaction' : '复制本轮对话'}" aria-label="${lang === 'en' ? 'Copy interaction' : '复制本轮对话'}">
+                  <svg class="zm-icon zm-icon-sm" aria-hidden="true"><use href="#icon-copy"></use></svg>
+                </button>
+              </div>
             </div>
+            ${sourcesDrawerHtml}
           </div>
         </div>
       </article>
@@ -372,12 +471,9 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
       --card-item-bg: #1a1a1e;
       --card-border: rgba(255, 255, 255, 0.04);
       --code-block-bg: #131315;
+      --danger: #e24b4a;
       --inline-code-bg: #2a2a30;
       --inline-code-fg: #e2b7b5;
-      --thought-bg: #151518;
-      --thought-border: #26262c;
-      --thought-rail: #7f77dd;
-      --thought-fg: #a2a2aa;
       --bg-bubble-user: #28282d;
       --bubble-user-border: #383840;
       --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
@@ -403,12 +499,9 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
       --card-item-bg: #FFFFFF;
       --card-border: rgba(60, 50, 40, 0.08);
       --code-block-bg: #EFECE3;
+      --danger: #c93b3a;
       --inline-code-bg: #ECE6DA;
       --inline-code-fg: #9E3B20;
-      --thought-bg: #F4F0E6;
-      --thought-border: #E2DBD0;
-      --thought-rail: #CC785C;
-      --thought-fg: #666258;
       --bg-bubble-user: #EAE5D9;
       --bubble-user-border: #D8D1C2;
     }
@@ -428,7 +521,7 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
       transition: background 0.2s ease, color 0.2s ease;
     }
 
-    .zenmux-doc { max-width: 780px; margin: 0 auto; }
+    .zenmux-doc { max-width: 760px; margin: 0 auto; }
 
     .zm-icon {
       width: 15px;
@@ -495,8 +588,8 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
       background: var(--accent);
       color: #fff;
       border: 1px solid transparent;
-      border-radius: 8px;
-      padding: 0 12px;
+      border-radius: 999px;
+      padding: 0 14px;
       height: 32px;
       font-size: 13px;
       font-weight: 500;
@@ -515,7 +608,7 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
       color: var(--fg-dim);
       width: 32px;
       height: 32px;
-      border-radius: 8px;
+      border-radius: 50%;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -653,76 +746,199 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
     .msg-text th, .msg-text td { border: 1px solid var(--line); padding: 6px 10px; }
     .msg-text th { background: var(--card-bg); font-weight: 600; text-align: left; }
 
-    /* Reasoning card */
-    .reasoning-card {
-      margin: 0 0 14px;
-      background: var(--thought-bg);
-      border: 1px solid var(--thought-border);
-      border-left: 3px solid var(--thought-rail);
-      border-radius: 10px;
-      padding: 9px 13px;
-      color: var(--thought-fg);
-      font-size: 13px;
-      transition: background 0.2s ease, border-color 0.2s ease;
+    /* Activity Trace Timeline (Modern v2.34+ Editorial Layout) */
+    .hide { display: none !important; }
+    .activity-trace {
+      margin: 0 0 12px;
+      min-width: 0;
     }
-    .reasoning-card summary {
+    .activity-summary {
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      max-width: 100%;
       cursor: pointer;
+      user-select: none;
+      outline: none;
+      padding: 3px 0;
+      color: var(--fg-dim);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.4;
+      transition: color 0.15s ease;
+    }
+    .activity-summary::-webkit-details-marker { display: none; }
+    .activity-summary:hover { color: var(--fg); }
+    .activity-summary-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .activity-summary-chevron-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      line-height: 0;
+    }
+    .activity-summary-chevron {
+      flex: 0 0 auto;
+      color: var(--fg-faint);
+      transition: transform 0.16s cubic-bezier(.16, 1, .3, 1), color 0.15s ease;
+    }
+    .activity-trace[open] > .activity-summary .activity-summary-chevron {
+      transform: rotate(90deg);
+    }
+    .activity-rail {
+      position: relative;
+      margin: 8px 0 6px;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .trace-step {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+    }
+    .trace-step:not(:last-child)::before {
+      content: '';
+      position: absolute;
+      left: 10.5px;
+      top: 22px;
+      bottom: -10px;
+      width: 1px;
+      background: var(--line);
+    }
+    .trace-step-gutter {
+      position: relative;
+      z-index: 1;
+      width: 22px;
+      height: 22px;
+      flex: 0 0 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--fg-dim);
+      background: var(--bg);
+      border-radius: 50%;
+      margin-top: 0;
+    }
+    .trace-step-gutter svg { display: block; }
+    .trace-tool.is-error .trace-step-gutter { color: var(--danger); }
+    .trace-step-main { flex: 1; min-width: 0; }
+    .trace-thought-details { flex: 1; min-width: 0; }
+    .trace-thought-summary {
+      list-style: none;
+      display: flex;
+      width: fit-content;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      user-select: none;
+      outline: none;
+      height: 22px;
+      min-height: 22px;
       color: var(--fg-dim);
       font-size: 12.5px;
       font-weight: 500;
-      user-select: none;
-      outline: none;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      transition: color 0.15s;
+      line-height: 1;
+      transition: color 0.15s ease;
     }
-    .reasoning-card summary:hover { color: var(--fg); }
-    .reasoning-card summary::-webkit-details-marker { display: none; }
-    .reasoning-card[open] summary {
-      margin-bottom: 8px;
-      padding-bottom: 6px;
-      border-bottom: 1px solid var(--thought-border);
+    .trace-thought-summary::-webkit-details-marker { display: none; }
+    .trace-thought-summary:hover { color: var(--fg); }
+    .trace-thought-chevron {
+      flex: 0 0 auto;
+      color: var(--fg-faint);
+      display: block;
+      transition: transform 0.16s cubic-bezier(.16, 1, .3, 1);
     }
-    .reasoning-body { font-size: 12.5px; line-height: 1.6; color: var(--thought-fg); word-break: break-word; overflow-wrap: anywhere; }
-    .reasoning-body p { margin: 0 0 8px; }
-    .reasoning-body p:last-child { margin-bottom: 0; }
-    .reasoning-body ul, .reasoning-body ol { margin: 4px 0 8px; padding-left: 22px; }
-    .reasoning-body ul ul, .reasoning-body ol ol, .reasoning-body ul ol, .reasoning-body ol ul { margin: 2px 0; padding-left: 18px; }
-    .reasoning-body li { margin: 2px 0; }
-    .reasoning-body blockquote {
-      margin: 8px 0;
-      padding: 6px 12px;
-      background: var(--accent-glow);
-      border-left: 3px solid var(--accent);
-      border-radius: 7px;
-      color: var(--fg);
-      font-size: 12px;
-      line-height: 1.5;
+    .trace-thought-details[open] > .trace-thought-summary .trace-thought-chevron {
+      transform: rotate(90deg);
     }
-    .reasoning-body blockquote p { margin: 0; }
-    .reasoning-body code {
-      background: var(--inline-code-bg);
-      border-radius: 4px;
-      padding: 1px 5px;
+    .trace-thought-details[open] > .trace-thought-body { margin-top: 4px; }
+    .trace-thought-title {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: inherit;
+      line-height: 1;
+    }
+    .trace-thought-body {
+      font-size: 12.5px;
+      line-height: 1.58;
+      color: var(--fg-dim);
+      min-width: 0;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+    .trace-thought-body p { margin: 0 0 6px; }
+    .trace-thought-body p:last-child { margin-bottom: 0; }
+    .trace-thought-body ul, .trace-thought-body ol { margin: 3px 0 6px; padding-left: 20px; }
+    .trace-thought-body code {
       font-size: 11.5px;
+      background: var(--card-item-bg);
+      color: var(--fg);
+      padding: 1px 4px;
+      border-radius: 4px;
       font-family: var(--mono);
     }
-    .reasoning-body pre {
+    .trace-thought-body pre {
       background: var(--code-block-bg);
-      border: 1px solid var(--thought-border);
-      margin: 6px 0 8px;
+      border: 1px solid var(--line-soft);
+      margin: 6px 0;
       padding: 8px 10px;
       border-radius: 8px;
       overflow-x: auto;
     }
-    .reasoning-body pre code {
+    .trace-thought-body pre code {
       background: transparent;
-      border: none;
       padding: 0;
       font-size: 12px;
       white-space: pre;
     }
+    .trace-tool-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      row-gap: 4px;
+      min-height: 22px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--fg-dim);
+    }
+    .trace-tool-label {
+      color: var(--fg-dim);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .trace-tool-query {
+      font-size: 11.5px;
+      color: var(--fg-dim);
+      background: var(--card-item-bg);
+      border: 1px solid var(--line-soft);
+      border-radius: 6px;
+      padding: 1px 6px;
+      max-width: 280px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-family: var(--mono);
+    }
+    .trace-tool-meta {
+      margin-left: auto;
+      font-size: 11.5px;
+      color: var(--fg-faint);
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .trace-tool.is-error .trace-tool-meta { color: var(--danger); }
 
     /* Images and Files */
     .msg-images { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
@@ -757,21 +973,58 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
     .file-card summary:hover { color: var(--fg); }
     .file-size { color: var(--fg-faint); font-size: 11px; }
 
-    /* Sources */
-    .sources-box {
+    /* Compact Bottom-Right Sources Pill & Drawer */
+    .msg-sources-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--card-item-bg);
+      border: 1px solid var(--line-soft);
+      border-radius: 999px;
+      padding: 3px 10px 3px 6px;
+      color: var(--fg-dim);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      line-height: 1.3;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .msg-sources-pill:hover, .msg-sources-pill.active {
+      color: var(--fg);
+      border-color: var(--accent);
+      background: var(--accent-glow);
+    }
+    .sources-monogram-stack {
+      display: inline-flex;
+      align-items: center;
+    }
+    .source-monogram-dot {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      color: #fff;
+      font-size: 9.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid var(--bg);
+      flex-shrink: 0;
+    }
+    .source-monogram-dot + .source-monogram-dot { margin-left: -6px; }
+    .msg-sources-drawer {
+      margin-top: 8px;
+      padding: 10px;
       background: var(--card-bg);
       border: 1px solid var(--line-soft);
       border-radius: 10px;
-      padding: 10px 14px;
-      margin-bottom: 14px;
     }
-    .sources-title { font-size: 12px; font-weight: 600; color: var(--fg-dim); margin-bottom: 8px; }
-    .sources-list { display: flex; flex-direction: column; gap: 6px; }
+    .sources-list { display: flex; flex-direction: column; gap: 5px; }
     .source-item {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 10px;
+      padding: 6px 9px;
       border-radius: 7px;
       background: var(--card-item-bg);
       border: 1px solid var(--card-border);
@@ -780,14 +1033,29 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
       font-size: 12.5px;
       transition: background 0.15s, color 0.15s, border-color 0.15s;
     }
-    .source-item:hover { background: var(--bg-surface); color: var(--accent); border-color: var(--accent); }
-    .source-num {
-      font-size: 11px;
-      font-weight: 700;
+    .source-item:hover {
+      background: var(--bg-surface);
       color: var(--accent);
-      background: var(--accent-glow);
-      padding: 1px 5px;
-      border-radius: 4px;
+      border-color: var(--accent);
+    }
+    .source-index {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      font-family: var(--mono);
+      flex-shrink: 0;
+    }
+    .source-title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .source-domain {
+      font-size: 11px;
+      color: var(--fg-faint);
+      white-space: nowrap;
       flex-shrink: 0;
     }
 
@@ -800,6 +1068,13 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
       margin-top: 12px;
       padding-top: 6px;
     }
+    .asst-footer-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
     .asst-metrics, .turn-meta-tag { font-size: 11.5px; color: var(--fg-faint); font-variant-numeric: tabular-nums; }
     .turn-copy-btn {
       background: transparent;
@@ -807,13 +1082,12 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
       color: var(--fg-faint);
       width: 28px;
       height: 28px;
-      border-radius: 6px;
+      border-radius: 50%;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       transition: all 0.15s ease;
-      margin-left: auto;
     }
     .turn-copy-btn:hover { color: var(--fg); border-color: var(--accent); background: var(--card-bg); }
 
@@ -1027,6 +1301,17 @@ ${safeJsonIsland}
           }
         }
       });
+    }
+
+    function toggleSources(dyadId, btn) {
+      const drawer = document.getElementById('sources-' + dyadId);
+      if (!drawer) return;
+      const isHidden = drawer.classList.contains('hide');
+      drawer.classList.toggle('hide', !isHidden);
+      if (btn) {
+        btn.classList.toggle('active', isHidden);
+        btn.setAttribute('aria-expanded', String(isHidden));
+      }
     }
 
     function openLightbox(src) {
