@@ -1,6 +1,6 @@
 # ZenMux Chat: Comprehensive System Architecture & Technical Specification
 
-> **Document Version**: 2.39.0  
+> **Document Version**: 2.40.0  
 > **Classification**: Technical Architectural Design & Internal Specification  
 > **Status**: Production Release  
 
@@ -1759,7 +1759,7 @@ To prevent visual confusion between adjacent action buttons in the share result 
 
 ---
 
-## 19. Platform Evolution Addendum (v2.22.16 – v2.39.0)
+## 19. Platform Evolution Addendum (v2.22.16 – v2.40.0)
 
 ### 19.1 Tiered EdgeOne Upstream Timeouts (`EDGE_TIMEOUTS` & `upstreamFetch`)
 - Centralized `EDGE_TIMEOUTS` in `edge-functions/api/_auth.js`:
@@ -1938,3 +1938,8 @@ sequenceDiagram
 ```
 
 - **Mobile Search UX Hardening (`v2.38.3`)**: Added explicit `@media (max-width: 768px)` override defeating `.modal-backdrop` bottom-edge clobbering, `16px` mobile input font-size (preventing iOS zoom), synchronous gesture focus, `window.visualViewport` `--search-vv-height` tracking, touch-scroll keyboard blur, `closeSidebar()` deduplication, empty mobile footer collapse, and touch-safe `:hover` / `.is-active` isolation.
+
+### 19.14 Seamless Dissolving Topbar, Theme-Aware Glows & UX Polish (`v2.39.2` – `v2.40.0`)
+- **Seamless Floating Topbar (`v2.40.0`)**: Added `--bg-rgb` (`28,28,30` dark, `250,249,245` light), floated `#topbar` (`position: absolute; border-bottom: none; pointer-events: none;`) over `#thread` and `.plugins-view` (`72px` desktop / `66px` mobile top clearance), painted a 5-stop vertical gradient dissolve veil on `#topbar::before` matching `var(--bg)`, and converted `#burger`, `.model-picker-btn`, `#plugins-back-btn`, and `#settings-btn` into uniform `34px` borderless ghost pills.
+- **Theme-Aware Accent Tokens (`v2.39.4`)**: Introduced `--accent-rgb` (`127,119,221` dark, `204,120,92` light), replacing all 39 hardcoded dark-mode `rgba(127,119,221,...)` and `rgba(108,140,255,...)` declarations across `src/styles.css` so `#composer:focus-within` and every glow/ring/highlight adapts cleanly across themes.
+- **Sidebar & Think Pill Refinements (`v2.39.2` – `v2.39.6`)**: Shortened `settings.saveSettings` to `Save` / `保存`, removed `scroll-behavior: smooth` from `#thread` for instant chat switching, scoped mobile `.conv-btn.conv-more-btn` (`...`) strictly to `@media (max-width: 768px)` while keeping desktop hover-reveal actions (`display: none` until `:hover`), raised `.param-picker-label` / `#composer .param-picker-btn` `line-height` to `1.35` to stop descender clipping, synced `Think` pill `btn.title` to active level descriptions (strictly without mutating observed `sel.title`), and upgraded `scripts/verify.js` Gate 5 to execute `initApp()`, `initParamPickers()`, `initSettingsPickers()`, and `syncEffort()` against hydrated `src/index.html` DOM nodes under a spec-accurate `MutationObserver` infinite-loop detector.
