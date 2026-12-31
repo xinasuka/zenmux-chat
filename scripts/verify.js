@@ -185,6 +185,46 @@ globalThis.localStorage = {
   setItem: () => {},
   removeItem: () => {},
 };
+// Spec-accurate MutationObserver loop guard: writing an observed attribute (even identical value)
+// queues a microtask callback; catching self-mutating observer feedback loops during boot.
+const _moListeners = new WeakMap();
+let _moTotalFires = 0;
+globalThis.MutationObserver = class MockMutationObserver {
+  constructor(cb) { this._cb = cb; }
+  observe(target, opts = {}) {
+    if (!target || typeof target !== 'object') return;
+    const filter = Array.isArray(opts.attributeFilter) ? opts.attributeFilter : ['disabled', 'title'];
+    for (const attr of filter) {
+      let store = _moListeners.get(target);
+      if (!store) {
+        store = {};
+        _moListeners.set(target, store);
+      }
+      if (!store[attr]) {
+        let cur = target[attr];
+        store[attr] = { cbs: [] };
+        Object.defineProperty(target, attr, {
+          configurable: true,
+          enumerable: true,
+          get: () => cur,
+          set: (val) => {
+            cur = val;
+            for (const fn of store[attr].cbs) {
+              queueMicrotask(() => {
+                _moTotalFires++;
+                assert.ok(_moTotalFires <= 20, `MutationObserver infinite loop detected on attribute "${attr}"`);
+                fn([{ type: 'attributes', attributeName: attr, target }]);
+              });
+            }
+          },
+        });
+      }
+      store[attr].cbs.push(this._cb);
+    }
+  }
+  disconnect() {}
+};
+
 globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
 
 const appMod = await import(pathToFileURL(path.join(rootDir, 'src/js/app.js')).href);
@@ -192,6 +232,7 @@ for (const fnName of ['initApp', 'syncLangPillsUI', 'syncModalOpenState', 'openP
   assert.equal(typeof appMod[fnName], 'function', `Expected exported function app.js:${fnName}`);
 }
 await appMod.initApp();
+await new Promise((r) => setTimeout(r, 0));
 console.log('PASS [5/6]: esbuild (0 errors, 0 warnings) and initApp() boot smoke test passed.');
 
 // 6. Zero emojis in tracked markdown docs

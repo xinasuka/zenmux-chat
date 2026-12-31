@@ -1358,8 +1358,7 @@ export function initParamPickers() {
         const titleText = t(step.titleKey);
         const descText = t(step.descKey);
         if (!sel.disabled && !(sel.dataset && sel.dataset.capability === 'loading')) {
-          btn.title = descText;
-          sel.title = descText;
+          if (btn.title !== descText) btn.title = descText;
         }
         if (sliderTitleEl) sliderTitleEl.textContent = titleText;
         if (sliderSubEl) sliderSubEl.textContent = descText;
