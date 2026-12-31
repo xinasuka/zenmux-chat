@@ -110,7 +110,7 @@ The deployment and compute topology is partitioned into two complementary server
   - Streaming Server-Sent Events (SSE) pipe forwarding with header sanitization (`.trim()`).
   - Dynamic Session Title Synthesis (`/api/title`): Asynchronous session summarization leveraging free-tier model routing to produce intelligent conversation titles without consuming user quota.
   - Master Exception Boundary: Every handler encapsulates logic within `try / catch (fatalErr)` blocks returning structured `{ error, detail }` JSON, completely insulating workers from runtime crashes (`HTTP 545`).
-  - Tiered Upstream Fetch Timeouts: `EDGE_TIMEOUTS.long` (`300s` read/write, `30s` connect) and `EDGE_TIMEOUTS.short` (`30s` read/write, `15s` connect) are enforced uniformly via `upstreamFetch()` in `edge-functions/api/_auth.js` across all 24 edge-function files with zero bare `fetch()` calls.
+  - Tiered Upstream Fetch Timeouts: `EDGE_TIMEOUTS.long` (`300s` read/write, `30s` connect) and `EDGE_TIMEOUTS.short` (`30s` read/write, `15s` connect) are enforced uniformly via `upstreamFetch()` in `edge-functions/api/_auth.js` across all 25 edge-function files with zero bare `fetch()` calls.
 
 ### 3.2 Cloud Functions (`cloud-functions/`) & Agents Runtime (`agents/`)
 - **Cloud Functions (`cloud-functions/`)**: Node.js 22 serverless container runtime (`6 MB` request/response body ceiling, up to `120s` duration in [`edgeone.json`](file:///Users/mac/Github/zenmux-chat/edgeone.json)), dedicated to long-running diffusion image synthesis (`/api/images-worker`) shielded behind the `/api/images` Edge Gatekeeper.
@@ -220,8 +220,16 @@ ZenMux acts as the universal intelligence plane, normalizing diverse upstream AP
   - `Reasoning Effort Levels` (`minimal`, `low`, `high`, `xhigh`): Dispatched via `reasoning_effort: "<level>"`.
   - `Reasoning Off` (`off`): Dispatched via ZenMux canonical control schema `reasoning: { enabled: false }` (decoupling from non-standard effort enums).
   - `Edge Self-Healing Resiliency`: `edge-functions/api/chat.js` intercepts upstream HTTP 400/422 rejections, gracefully downgrading `xhigh` → `high` before pruning conflicting reasoning fields and retrying in-flight.
-- **Dynamic Session Title Synthesis**:
-  - Edge gateway (`/api/title`) leverages first-turn context, filtering images/files and instructing a fast, free LLM under tight constraints (4-10 English words / 4-12 Chinese characters) with heuristic fallback.
+- **Dynamic Session Title Synthesis (Three-Stage, Turn-1 Locked Pipeline)**:
+  - **Stage 1 — Synchronous Provisional Title (`TitleExtractor.cleanUserPrompt` in `src/js/ui.js`)**: Triggered in `src/js/app.js` strictly when `first && !c.customTitle` (`c.messages.length === 0`). Strips conversational filler prefixes (e.g. `please help me`, `请问`) or summarizes attached filenames, clamping the placeholder to `24` characters.
+  - **Stage 2 — Asynchronous Free-Tier LLM Synthesis (`TitleExtractor.generateDynamicTitle` → `POST /api/title`)**: Triggered in `src/js/chat.js` only when `!c.customTitle && !c.titleGenerated`. Deduplicated in-flight per conversation via `activeTitleRequests`, transmits up to `600` characters each from the initial user prompt and assistant response, and re-checks `conversation.customTitle` before saving to prevent overwriting concurrent manual renames.
+  - **Stage 3 — Heuristic Fallback (`TitleExtractor.sniffAssistantTitle`)**: If all remote candidates fail or yield empty content, extracts a clean non-generic Markdown heading (`#`–`###`, `2–26` chars) or bold lead phrase (`**...**`, `2–24` chars).
+  - **Locking & Narrow Retry Invariant**: Persisting a title from Stage 2 or Stage 3 sets `c.titleGenerated = true` in IndexedDB so Turn 2+ skips synthesis completely. Manual user renames set `c.customTitle = true`, permanently locking the title. Only if Turn 1 fails every remote candidate *and* yields no heuristic match does `c.titleGenerated` remain `false`, permitting a retry on the subsequent turn using the original Turn 1 user prompt and latest assistant reply.
+  - **Ranked Candidate Queue (`findFreeTextModels`)**: Filters `state.rawModelList` for `!hasImageGen(m) && isFree(m)` and scores candidates (`+100` non-reasoning, `+20` lightweight families `air|lite|flash|mini|tiny|chat|glm`, `-30` preview/note builds `-prev|preview|note`), sending the top `6` IDs in `models: [...]`.
+  - **Edge Failover, Cooldown & Zero-CoT-Leakage (`edge-functions/api/title.js`)**:
+    - Enforces `MAX_CANDIDATES = 6`, `PER_ATTEMPT_TIMEOUT_MS = 9000`, `TOTAL_BUDGET_MS = 20000`, and an in-memory per-isolate `failedModelCooldowns` map (`5m` TTL, capped at `100` entries) that demotes failing or rate-limited models behind healthy candidates.
+    - Sends `reasoning: { enabled: false }` and `max_tokens: 256`; on `HTTP 400`/`422`, strips `reasoning` and merges system instructions into the user message for one compatibility retry.
+    - Reads strictly `msg.content` only (never falling back to `msg.reasoning_content` or `msg.reasoning`), preventing chain-of-thought leakage into titles; normalizes output via `sanitizeTitle()` (strips `<think>`/`<thought>`, metadata prefixes, quotes, and trailing punctuation) and `clampTitle(64)`.
 - **Telemetry Parsing**: The client stream accumulator dynamically detects reasoning attributes (`reasoning`, `reasoning_content`) and renders collapsible deliberation sections with real-time token tracking.
 - **Token Accounting**: Captures prompt, completion, and cumulative session token usage at the conclusion of every stream turn.
 
@@ -255,6 +263,7 @@ ZenMux acts as the universal intelligence plane, normalizing diverse upstream AP
 ### 4.5 Built-in Tool Calling & Extensible Plugin Matrix
 - **Single Source of Truth (`js/plugins.js`)**: Encapsulates all tool calling schemas, system instruction injections, CoT reasoning tags, and UI source card renderers.
 - **Generic Execution Pipeline (`js/chat.js`)**: Completely decoupled from specific plugin implementations, delegating schema aggregation and tool response injection to `PluginRegistry`.
+- **Declarative Disable Locks & Verbatim Extraction**: `PluginRegistry` honors `disabled: true` (currently applied to `wsa_fetch` pending Tencent Cloud WSA FetchBasic activation) by stripping disabled IDs from `getActiveSet()`, `getActivePlugins()`, `getActiveCount()`, `toggle()`, and `Enable All` while keeping the plugin visible as an inactive card on the Plugins page. Web extractors (`web_extract`, `wsa_fetch`) pass full Markdown content verbatim with no arbitrary character truncation cap.
 
 ### 4.6 Serverless Conversation Snapshot & Web Hosting Architecture
 - **Distributed 3-Phase Publishing Pipeline**:
@@ -301,7 +310,7 @@ ZenMux acts as the universal intelligence plane, normalizing diverse upstream AP
 - **Micro-Engine Architecture**: Zero-dependency, sub-10KB reactive localization engine supporting real-time runtime toggling between Simplified Chinese (`zh-CN`) and English (`en-US`).
 - **Declarative DOM Hydration & English Baseline**: Directives (`data-i18n*`) update in-place without page reload. Static HTML maintains an English compile-time baseline with pre-login Gate localization to eliminate untranslated flash (FOUC).
 - **Strict Tool Contract Invariance**: Programmatic LLM tool calling schemas (`PluginRegistry.getAll()`) remain strictly 100% English to preserve model reasoning reliability, while UI indicators and citations adapt dynamically via `languagechange` events.
-- **Symmetric Key Parity Gate**: Enforces 100% parity across all 407 keys (plus 12 pure-English tool contracts) validated by `scratch/test_i18n.js`.
+- **Symmetric Key Parity Gate**: Enforces 100% parity across all 409 keys (plus 12 pure-English tool contracts) validated by `scratch/test_i18n.js`.
 
 ### 5.5 Native OS Share Sheet & Dynamic Action Hierarchy (`js/share.js`)
 - **Platform-Adaptive Invocation**:
@@ -341,9 +350,10 @@ gitGraph
 - `index.html` dynamically hydrates all `.app-version-badge` DOM elements at runtime.
 
 ### 6.3 Pre-Commit Verification Gate
-Before staging and committing revisions, all code must pass deterministic quality gates:
-1. **Syntax Integrity**: `node --check` across all JavaScript files under `middleware.js`, `agents/`, `cloud-functions/`, `edge-functions/`, `scripts/`, and `src/`.
-2. **Production Bundle Compilation**: `npm run build` must complete with zero errors.
-3. **Scratch Simulation**: Verification of upstream API schemas using isolated scripts under `scratch/`.
-4. **Style Compliance**: Zero emojis across all source code, documentation, and Git commit messages.
-5. **Atomic Commit & Push**: Commit and push operations are executed in lockstep to maintain synchronicity with remote repositories.
+Before staging and committing revisions, all code must pass deterministic quality gates via `npm run verify` (`scripts/verify.js`):
+1. **Syntax Integrity**: `node --check` across all 50 first-party JavaScript files under `middleware.js`, `agents/`, `cloud-functions/`, `edge-functions/`, `scripts/`, and `src/`.
+2. **Import/Export Integrity**: Verifies all relative named ES module imports resolve to real exports.
+3. **DOM ID Parity**: Confirms all `state.js` `$()` DOM selectors match `src/index.html`.
+4. **i18n Parity & Resolution**: Validates symmetric `zh`/`en` resolution across all HTML `data-i18n*` attributes and JS `t()` calls.
+5. **Production Bundle & Boot Smoke Test**: Runs `esbuild` with zero errors/warnings and executes `await initApp()` to catch boot-time `ReferenceError`s; `npm run build` compiles `dist/`.
+6. **Style Compliance & Atomic Sync**: Zero emojis across `README.md`, `design/arch.md`, and `AGENTS.md`, followed by lockstep `git commit` and `git push origin main`.
