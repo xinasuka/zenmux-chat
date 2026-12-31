@@ -2482,16 +2482,6 @@ function initEventListeners() {
     });
   }
   window.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key && e.key.toLowerCase() === 'k') {
-      if (document.body.classList.contains('is-gated')) return;
-      e.preventDefault();
-      if (el.searchModalBackdrop && !el.searchModalBackdrop.classList.contains('hide')) {
-        closeSearchModal();
-      } else {
-        openSearchModal();
-      }
-      return;
-    }
     if (e.key === 'Escape') {
       if (el.lightbox && !el.lightbox.classList.contains('hide')) closeLightbox();
       else if (el.searchModalBackdrop && !el.searchModalBackdrop.classList.contains('hide')) closeSearchModal();

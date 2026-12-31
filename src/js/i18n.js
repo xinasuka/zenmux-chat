@@ -235,7 +235,7 @@ export const TRANSLATIONS = {
       disabledTooltip: '服务暂未开通，暂不可启用',
     },
     searchModal: {
-      openTooltip: '搜索对话 (Ctrl+K)',
+      openTooltip: '搜索对话',
       placeholder: '搜索对话标题或内容...',
       clearTooltip: '清除搜索',
       closeTooltip: '关闭 (Esc)',
@@ -710,7 +710,7 @@ export const TRANSLATIONS = {
       disabledTooltip: 'Service not activated yet',
     },
     searchModal: {
-      openTooltip: 'Search chats (Ctrl+K)',
+      openTooltip: 'Search chats',
       placeholder: 'Search chats...',
       clearTooltip: 'Clear search',
       closeTooltip: 'Close (Esc)',
