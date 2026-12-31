@@ -232,7 +232,10 @@ ZenMux acts as the universal intelligence plane, normalizing diverse upstream AP
     - Enforces `MAX_CANDIDATES = 6`, `PER_ATTEMPT_TIMEOUT_MS = 9000`, `TOTAL_BUDGET_MS = 20000`, and an in-memory per-isolate `failedModelCooldowns` map (`5m` TTL, capped at `100` entries) that demotes failing or rate-limited models behind healthy candidates.
     - Sends `reasoning: { enabled: false }` and `max_tokens: 256`; on `HTTP 400`/`422`, strips `reasoning` and merges system instructions into the user message for one compatibility retry.
     - Reads strictly `msg.content` only (never falling back to `msg.reasoning_content` or `msg.reasoning`), preventing chain-of-thought leakage into titles; normalizes output via `sanitizeTitle()` (strips `<think>`/`<thought>`, metadata prefixes, quotes, and trailing punctuation) and `clampTitle(64)`.
-- **Telemetry Parsing**: The client stream accumulator dynamically detects reasoning attributes (`reasoning`, `reasoning_content`) and renders collapsible deliberation sections with real-time token tracking.
+- **Telemetry Parsing & SSE Keep-Alive Heartbeat (`edge-functions/api/chat.js`, `src/js/chat.js`)**:
+  - **Line-Safe Keep-Alive Heartbeat (`createHeartbeatStream`)**: Wraps both normal and `400`/`422`-retry SSE responses in a zero-buffering `ReadableStream` that emits W3C SSE comment frames (`: keepalive\n\n`) after `12s` of upstream silence. This prevents EdgeOne front-door proxies and mobile carrier NATs from abruptly resetting idle connections (`Failed to fetch` / `SSL: UNEXPECTED_EOF_WHILE_READING`) while reasoning models think mid-turn.
+  - **Newline-Boundary Safety Guard**: Tracks `lastByteWasNewline` (`chunk[len - 1] === 0x0a`) so heartbeats are injected *only* at clean line boundaries and never split an in-flight `data: {...}` JSON frame. Downstream cancellation immediately clears the interval timer and cancels the upstream reader.
+  - **Client Filtering & Partial Recovery**: `pump()` skips all non-`data:` lines automatically, leaving content, reasoning, and `tool_calls` untouched. On mid-stream network drops (non-`AbortError`), `executeAssistantStream()` persists partial output/traces to IndexedDB with `partial: true`, attaches the action toolbar (Copy/Regenerate), and maps raw browser errors (`Failed to fetch`, `Load failed`) to localized notices (`errors.streamInterruptedSaved` / `errors.networkInterrupted`).
 - **Token Accounting**: Captures prompt, completion, and cumulative session token usage at the conclusion of every stream turn.
 
 ### 4.2 Acoustic Speech Transcription & Inline Waveform Dictation (ASR & Silero ONNX VAD)
@@ -241,6 +244,7 @@ ZenMux acts as the universal intelligence plane, normalizing diverse upstream AP
   - Preserves the underlying `AudioRecorder` DSP/VAD pipeline (Silero VAD v5 ONNX WebAssembly `silero_vad.onnx` 2.2MB with autonomous energy fallback).
 - **Upstream Gateway & Model Catalog**: Encodes 16kHz mono WAV audio with 85Hz highpass filtering and DC detrending, forwarding Base64 payloads via `edge-functions/api/audio.js` (`readJsonBodyStream`, `12 MB` ceiling, `10 MB` Base64 audio cap) to ZenMux `/v1/audio/transcriptions`. Supported models: `qwen/qwen-audio-3.1-asr-flash` (`DEFAULT_ASR_MODEL`), `bytedance/doubao-seed-asr-2.0`, `qwen/qwen3-asr-flash`, `xiaomi/mimo-v2.5-asr`, `x-ai/grok-voice-stt-1.0`, `openai/gpt-transcribe`, and `meta/muse-voice-transcribe-1.0`.
 - **Silent-Clip Graceful Downgrade**: Intercepts upstream `HTTP 400` (`ASR_RESPONSE_HAVE_NO_WORDS` / no-speech) and `HTTP 500` unexpected-error responses caused by silent or overly short clips, returning `HTTP 200 { text: '', notice }` cleanly to the UI.
+- **Bounded Timeout & Single Auto-Retry (`25s` Edge / `28s` Client)**: Because `/api/audio` returns non-streaming JSON (incompatible with SSE comment heartbeats), `edge-functions/api/audio.js` caps upstream calls with `AbortSignal.timeout(25000)` inside `EDGE_TIMEOUTS.short` (`30s` socket ceiling), returning structured `HTTP 504 { code: 'ASR_TIMEOUT' }` instead of hanging until outer proxies reset the socket. Client `transcribeAudio()` enforces a `28s` per-attempt timeout with `1` automatic retry (`350ms` backoff) exclusively on timeout, `5xx`, or transient network drops—never retrying on `4xx` or user cancellation (`AudioRecorder.cancel()` aborts the in-flight `AbortController`).
 
 ### 4.3 Neural Speech Synthesis (TTS) Pipeline
 - **Streaming Audio Protocol**: Transmits text payloads with `stream: true` to `/v1/audio/speech`, receiving SSE chunks:
@@ -312,7 +316,7 @@ ZenMux acts as the universal intelligence plane, normalizing diverse upstream AP
 - **Micro-Engine Architecture**: Zero-dependency, sub-10KB reactive localization engine supporting real-time runtime toggling between Simplified Chinese (`zh-CN`) and English (`en-US`).
 - **Declarative DOM Hydration & English Baseline**: Directives (`data-i18n*`) update in-place without page reload. Static HTML maintains an English compile-time baseline with pre-login Gate localization to eliminate untranslated flash (FOUC).
 - **Strict Tool Contract Invariance**: Programmatic LLM tool calling schemas (`PluginRegistry.getAll()`) remain strictly 100% English to preserve model reasoning reliability, while UI indicators and citations adapt dynamically via `languagechange` events.
-- **Symmetric Key Parity Gate**: Enforces 100% parity across all 424 keys (plus 12 pure-English tool contracts) validated by `scratch/test_i18n.js`.
+- **Symmetric Key Parity Gate**: Enforces 100% parity across all 427 keys (plus 12 pure-English tool contracts) validated by `scratch/test_i18n.js`.
 
 ### 5.5 Native OS Share Sheet & Dynamic Action Hierarchy (`js/share.js`)
 - **Platform-Adaptive Invocation**:

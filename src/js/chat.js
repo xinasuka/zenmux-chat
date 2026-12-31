@@ -14,6 +14,16 @@ import { renderMd, renderParts } from './markdown.js';
 import { appendBubble, createActivityTraceElement, updateActivityTraceElement, createActionsToolbar, createImageCard, TitleExtractor, toast, updateSidebarFooter } from './ui.js';
 import { t } from './i18n.js';
 
+const NETWORK_ERR_RE = /failed to fetch|load failed|networkerror|network error|err_incomplete_chunked_encoding|err_http2_protocol_error/i;
+
+export function formatStreamError(err, hasPartial = false) {
+  const raw = (err && err.message) ? String(err.message) : String(err || '');
+  if (NETWORK_ERR_RE.test(raw)) {
+    return hasPartial ? t('errors.streamInterruptedSaved') : t('errors.networkInterrupted');
+  }
+  return raw;
+}
+
 export function explainError(raw, status) {
   let outer = {}, inner = {};
   try { outer = JSON.parse(raw) || {}; } catch (e) { }
@@ -858,49 +868,60 @@ export async function executeAssistantStream(userMsg, options = {}) {
     session.isSearching = false;
     freezeThinkingClock();
     scheduleSessionRender(session, true);
+
+    const hasPartial = Boolean(session.acc || session.reasonAcc || session.trace.length);
+    const persistPartialMessage = async (markPartial) => {
+      const partialUsage = session.capturedUsage
+        ? (session.basePromptTokens > 0
+            ? { ...session.capturedUsage, base_prompt_tokens: session.basePromptTokens }
+            : session.capturedUsage)
+        : undefined;
+      const partialMsg = {
+        id: session.draftMsgId,
+        role: 'assistant',
+        content: session.acc,
+        reasoning: session.reasonAcc || undefined,
+        trace: session.trace.length ? session.trace : undefined,
+        thinkingMs: session.thinkingMs || undefined,
+        sources: (session.activeSources && session.activeSources.length) ? session.activeSources : undefined,
+        usage: partialUsage,
+        model: config.model || undefined,
+        partial: markPartial ? true : undefined,
+        createdAt: Date.now()
+      };
+      c.messages.push(partialMsg);
+      c.updatedAt = Date.now();
+      const finalIndex = c.messages.length - 1;
+      await ZenMuxDB.putConversation(c);
+      if (!session.deleted && isSessionVisible(session) && isBodyConnected(session.mountedBodyEl)) {
+        const col = session.mountedBodyEl;
+        const wrap = col.closest ? col.closest('.msg') : col.parentElement;
+        if (wrap) wrap.setAttribute('data-msg-index', String(finalIndex));
+        const actionsBar = createActionsToolbar(partialMsg, finalIndex, options.onRegenerate);
+        col.appendChild(actionsBar);
+        updateSidebarFooter();
+      }
+    };
+
     if (e.name === 'AbortError') {
-      if (session.acc || session.reasonAcc || session.trace.length) {
-        const partialUsage = session.capturedUsage
-          ? (session.basePromptTokens > 0
-              ? { ...session.capturedUsage, base_prompt_tokens: session.basePromptTokens }
-              : session.capturedUsage)
-          : undefined;
-        const partialMsg = {
-          id: session.draftMsgId,
-          role: 'assistant',
-          content: session.acc,
-          reasoning: session.reasonAcc || undefined,
-          trace: session.trace.length ? session.trace : undefined,
-          thinkingMs: session.thinkingMs || undefined,
-          sources: (session.activeSources && session.activeSources.length) ? session.activeSources : undefined,
-          usage: partialUsage,
-          model: config.model || undefined,
-          createdAt: Date.now()
-        };
-        c.messages.push(partialMsg);
-        c.updatedAt = Date.now();
-        const finalIndex = c.messages.length - 1;
-        await ZenMuxDB.putConversation(c);
-        if (!session.deleted && isSessionVisible(session) && isBodyConnected(session.mountedBodyEl)) {
-          const col = session.mountedBodyEl;
-          const wrap = col.closest ? col.closest('.msg') : col.parentElement;
-          if (wrap) wrap.setAttribute('data-msg-index', String(finalIndex));
-          const actionsBar = createActionsToolbar(partialMsg, finalIndex, options.onRegenerate);
-          col.appendChild(actionsBar);
-          updateSidebarFooter();
-        }
+      if (hasPartial) {
+        await persistPartialMessage(false);
       }
       return;
     }
-    const errText = e.message || String(e);
-    toast(isSessionVisible(session) ? errText : `[${c.title || 'Chat'}] ${errText}`, 'error');
-    if (isSessionVisible(session) && isBodyConnected(session.mountedBodyEl)) {
+
+    if (hasPartial) {
+      await persistPartialMessage(true);
+    } else if (isSessionVisible(session) && isBodyConnected(session.mountedBodyEl)) {
       const col = session.mountedBodyEl;
       const wrap = col.closest ? col.closest('.msg') : col.parentNode;
-      if (!session.acc && !session.reasonAcc && wrap && wrap.parentNode) {
+      if (wrap && wrap.parentNode) {
         wrap.parentNode.removeChild(wrap);
       }
     }
+
+    const errText = formatStreamError(e, hasPartial);
+    toast(isSessionVisible(session) ? errText : `[${c.title || 'Chat'}] ${errText}`, 'error');
   } finally {
     detachSessionDom(c.id);
     if (state.activeSessions.get(c.id) === session) {

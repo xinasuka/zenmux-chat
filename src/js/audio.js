@@ -90,10 +90,47 @@ export function bufferToBase64(arrayBuffer) {
   return btoa(binary);
 }
 
+const ASR_NETWORK_ERR_RE = /failed to fetch|load failed|networkerror|network error/i;
+
+function makeAbortError() {
+  const err = new Error('Transcription cancelled');
+  err.name = 'AbortError';
+  return err;
+}
+
+function sleepWithAbort(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal && signal.aborted) {
+      reject(makeAbortError());
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(makeAbortError());
+    };
+    if (signal && typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+}
+
 /**
- * 核心语音转录客户端通信调度器
+ * 核心语音转录客户端通信调度器（28s 单次超时 + 瞬态失败自动重试 1 次）
  */
-export async function transcribeAudio(base64Audio, model = DEFAULT_ASR_MODEL, token = '') {
+export async function transcribeAudio(base64Audio, model = DEFAULT_ASR_MODEL, token = '', options = {}) {
+  const callerSignal = options && options.signal ? options.signal : null;
+  const timeoutMs = (options && options.timeoutMs > 0) ? options.timeoutMs : 28000;
+  const maxAttempts = (options && options.maxAttempts >= 1) ? options.maxAttempts : 2;
+  const retryDelayMs = (options && typeof options.retryDelayMs === 'number') ? options.retryDelayMs : 350;
+
+  if (callerSignal && callerSignal.aborted) {
+    throw makeAbortError();
+  }
+
   const gateToken = token || state.token || localStorage.getItem(LS.token) || localStorage.getItem('zm.token') || '';
   const headers = {
     'Content-Type': 'application/json'
@@ -102,33 +139,101 @@ export async function transcribeAudio(base64Audio, model = DEFAULT_ASR_MODEL, to
     headers['X-Access-Token'] = gateToken;
     headers['Authorization'] = `Bearer ${gateToken}`;
   }
-
-  const response = await fetch('/api/audio', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      audio: base64Audio,
-      model,
-      format: 'wav'
-    })
+  const body = JSON.stringify({
+    audio: base64Audio,
+    model,
+    format: 'wav'
   });
 
-  if (!response.ok) {
-    let errDetail = '';
-    try {
-      const errJson = await response.json();
-      errDetail = errJson.error || errJson.detail || `HTTP ${response.status}`;
-    } catch (_) {
-      errDetail = `HTTP ${response.status}`;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (callerSignal && callerSignal.aborted) {
+      throw makeAbortError();
     }
-    throw new Error(errDetail);
+
+    const attemptController = new AbortController();
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      attemptController.abort();
+    }, timeoutMs);
+
+    const onCallerAbort = () => attemptController.abort();
+    if (callerSignal && typeof callerSignal.addEventListener === 'function') {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+
+    try {
+      const response = await fetch('/api/audio', {
+        method: 'POST',
+        headers,
+        body,
+        signal: attemptController.signal
+      });
+
+      if (!response.ok) {
+        let errDetail = '';
+        let errCode = '';
+        try {
+          const errJson = await response.json();
+          errDetail = errJson.error || errJson.detail || `HTTP ${response.status}`;
+          errCode = errJson.code || '';
+        } catch (_) {
+          errDetail = `HTTP ${response.status}`;
+        }
+
+        const isRetryableStatus = response.status >= 500;
+        const err = new Error(errDetail);
+        err.status = response.status;
+        err.code = errCode;
+        lastErr = err;
+
+        if (isRetryableStatus && attempt < maxAttempts && !(callerSignal && callerSignal.aborted)) {
+          await sleepWithAbort(retryDelayMs, callerSignal);
+          continue;
+        }
+        if (response.status === 504 || errCode === 'ASR_TIMEOUT') {
+          throw new Error(t('errors.asrTimeout'));
+        }
+        throw err;
+      }
+
+      const data = await response.json();
+      return {
+        text: (typeof data.text === 'string' ? data.text : '') || '',
+        notice: data.notice || ''
+      };
+    } catch (err) {
+      if (callerSignal && callerSignal.aborted) {
+        throw makeAbortError();
+      }
+      const rawMsg = (err && err.message) ? String(err.message) : String(err || '');
+      const isTimeoutErr = timedOut || (err && (err.name === 'TimeoutError' || err.code === 'ASR_TIMEOUT'));
+      const isNetworkErr = !isTimeoutErr && (
+        (err && err.name === 'TypeError' && !err.status) || ASR_NETWORK_ERR_RE.test(rawMsg)
+      );
+
+      lastErr = err;
+      if ((isTimeoutErr || isNetworkErr) && attempt < maxAttempts) {
+        await sleepWithAbort(retryDelayMs, callerSignal);
+        continue;
+      }
+      if (isTimeoutErr) {
+        throw new Error(t('errors.asrTimeout'));
+      }
+      if (isNetworkErr) {
+        throw new Error(t('errors.networkInterrupted'));
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+      if (callerSignal && typeof callerSignal.removeEventListener === 'function') {
+        callerSignal.removeEventListener('abort', onCallerAbort);
+      }
+    }
   }
 
-  const data = await response.json();
-  return {
-    text: (typeof data.text === 'string' ? data.text : '') || '',
-    notice: data.notice || ''
-  };
+  throw lastErr || new Error(t('errors.asrTimeout'));
 }
 
 /**
@@ -531,8 +636,12 @@ export class AudioRecorder {
       // 读取设置中的 ASR 模型
       const asrModel = state.asrModel || localStorage.getItem('zm.asr.model') || DEFAULT_ASR_MODEL;
 
-      // 调用边缘网关完成语音转文字
-      const result = await transcribeAudio(base64Audio, asrModel);
+      // 调用边缘网关完成语音转文字（支持取消信号、28s 超时与瞬态自动重试 1 次）
+      this.transcribeController = typeof AbortController === 'function' ? new AbortController() : null;
+      const result = await transcribeAudio(base64Audio, asrModel, '', {
+        signal: this.transcribeController ? this.transcribeController.signal : undefined
+      });
+      this.transcribeController = null;
 
       this.setState('idle');
       this.onVolume(0);
@@ -549,6 +658,12 @@ export class AudioRecorder {
       }
 
     } catch (err) {
+      this.transcribeController = null;
+      if ((err && err.name === 'AbortError') || this.state === 'idle') {
+        this.setState('idle');
+        this.onVolume(0);
+        return;
+      }
       this.setState('idle');
       this.onVolume(0);
       this.onError(err.message || (state.lang === 'en' ? 'Speech-to-text processing failed' : '语音转文字处理失败'));
@@ -556,9 +671,13 @@ export class AudioRecorder {
   }
 
   /**
-   * 中途取消录制，丢弃音频帧
+   * 中途取消录制或正在进行的转录，丢弃音频帧并中止在途请求
    */
   cancel() {
+    if (this.transcribeController) {
+      try { this.transcribeController.abort(); } catch (_) {}
+      this.transcribeController = null;
+    }
     this.cleanup();
     this.setState('idle');
     this.onVolume(0);

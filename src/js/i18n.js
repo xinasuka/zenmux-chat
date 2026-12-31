@@ -430,6 +430,9 @@ export const TRANSLATIONS = {
       imageGenFailed: '生图失败 (HTTP {status}): {detail}',
       imageServiceError: '图像生成服务异常',
       noValidImageData: '上游未返回有效的图像数据',
+      streamInterruptedSaved: '流式连接意外中断，已保留当前已生成的内容',
+      networkInterrupted: '网络连接中断，请检查网络后重试',
+      asrTimeout: '语音识别响应超时，请稍后重试',
     },
     share: {
       modalTitle: '保存与分享',
@@ -905,6 +908,9 @@ export const TRANSLATIONS = {
       imageGenFailed: 'Image generation failed (HTTP {status}): {detail}',
       imageServiceError: 'Image generation service error',
       noValidImageData: 'Upstream returned no valid image data',
+      streamInterruptedSaved: 'Connection interrupted mid-stream. Partial response has been saved.',
+      networkInterrupted: 'Network connection interrupted. Please check your connection and try again.',
+      asrTimeout: 'Speech transcription timed out. Please try again.',
     },
     share: {
       modalTitle: 'Save & Share',

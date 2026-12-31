@@ -20,6 +20,87 @@ function json(obj, status = 200) {
 
 import { readJsonBodyStream, upstreamFetch, verifyUserToken } from './_auth.js';
 
+const HEARTBEAT_BYTES = new TextEncoder().encode(': keepalive\n\n');
+const DEFAULT_HEARTBEAT_MS = 12000;
+
+/**
+ * Wrap an upstream SSE ReadableStream with line-safe W3C comment heartbeats
+ * (`: keepalive\n\n`) so EdgeOne front-door proxies and mobile NATs never drop
+ * quiet connections while reasoning models think or pause mid-turn.
+ */
+export function createHeartbeatStream(upstreamBody, intervalMs = DEFAULT_HEARTBEAT_MS) {
+  let reader = null;
+  let timer = null;
+  let closed = false;
+  let lastActivityAt = Date.now();
+  let lastByteWasNewline = true;
+
+  const stopTimer = () => {
+    if (timer !== null) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
+
+  return new ReadableStream({
+    start(controller) {
+      reader = upstreamBody.getReader();
+
+      timer = setInterval(() => {
+        if (closed || !lastByteWasNewline) return;
+        if (Date.now() - lastActivityAt < intervalMs) return;
+        try {
+          controller.enqueue(HEARTBEAT_BYTES);
+          lastActivityAt = Date.now();
+        } catch (_) {
+          closed = true;
+          stopTimer();
+        }
+      }, intervalMs);
+
+      const pump = () => {
+        reader.read().then(({ done, value }) => {
+          if (closed) return;
+          if (done) {
+            closed = true;
+            stopTimer();
+            try { controller.close(); } catch (_) {}
+            return;
+          }
+          if (value && value.byteLength > 0) {
+            lastActivityAt = Date.now();
+            lastByteWasNewline = value[value.byteLength - 1] === 0x0a;
+            try {
+              controller.enqueue(value);
+            } catch (_) {
+              closed = true;
+              stopTimer();
+              try { reader.cancel().catch(() => {}); } catch (__) {}
+              return;
+            }
+          }
+          pump();
+        }).catch((err) => {
+          if (closed) return;
+          closed = true;
+          stopTimer();
+          try { controller.error(err); } catch (_) {}
+        });
+      };
+
+      pump();
+    },
+    cancel(reason) {
+      closed = true;
+      stopTimer();
+      if (reader) {
+        return reader.cancel(reason).catch(() => {});
+      }
+      return undefined;
+    },
+  });
+}
+
 export function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
 }
@@ -111,7 +192,7 @@ export async function onRequestPost(context) {
             body: JSON.stringify(payload),
           });
           if (retryRes.ok && retryRes.body) {
-            return new Response(retryRes.body, {
+            return new Response(createHeartbeatStream(retryRes.body), {
               status: 200,
               headers: {
                 ...CORS,
@@ -139,8 +220,8 @@ export async function onRequestPost(context) {
       );
     }
 
-    // 直接把上游的 ReadableStream 作为响应体返回，零拷贝透传
-    return new Response(upstream.body, {
+    // 通过带心跳保活的 ReadableStream 透传上游 SSE 流，防止静默思考期间连接被中间件中断
+    return new Response(createHeartbeatStream(upstream.body), {
       status: 200,
       headers: {
         ...CORS,

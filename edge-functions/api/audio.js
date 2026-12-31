@@ -3,9 +3,10 @@
 // 接收端侧 VAD 降噪切除后的 Base64 音频，通过 EdgeOne KV (ZENMUX_CHAT) 统一鉴权后，
 // 安全反向代理至 ZenMux ASR 语音模型集群 (Doubao-Seed-ASR / MiMo / Qwen / Whisper)。
 
-import { CORS, json, readJsonBodyStream, upstreamFetch, verifyUserToken } from './_auth.js';
+import { CORS, EDGE_TIMEOUTS, json, readJsonBodyStream, upstreamFetch, verifyUserToken } from './_auth.js';
 
 const UPSTREAM = 'https://zenmux.ai/api/v1/audio/transcriptions';
+const ASR_UPSTREAM_TIMEOUT_MS = 25000;
 
 export function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS });
@@ -64,8 +65,11 @@ export async function onRequestPost(context) {
       upstreamPayload.language = payload.language.trim();
     }
 
-    // 5. 转发上游 ZenMux ASR 语音模型集群
+    // 5. 转发上游 ZenMux ASR 语音模型集群（25s 上限 + 30s 套接字天花板，避免上游卡死拖垮网关）
     let upstreamRes;
+    const timeoutSignal = (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function')
+      ? AbortSignal.timeout(ASR_UPSTREAM_TIMEOUT_MS)
+      : undefined;
     try {
       upstreamRes = await upstreamFetch(UPSTREAM, {
         method: 'POST',
@@ -74,12 +78,24 @@ export async function onRequestPost(context) {
           'Content-Type': 'application/json',
           'User-Agent': 'ZenMux-Chat-Audio/2.20 (contact@zenmux.ai)'
         },
-        body: JSON.stringify(upstreamPayload)
-      });
+        body: JSON.stringify(upstreamPayload),
+        signal: timeoutSignal
+      }, EDGE_TIMEOUTS.short);
     } catch (netErr) {
+      const errMsg = String(netErr && netErr.message);
+      const isTimeout = Boolean(
+        netErr && (netErr.name === 'TimeoutError' || netErr.name === 'AbortError' || /timeout/i.test(errMsg))
+      );
+      if (isTimeout) {
+        return json({
+          error: '语音识别超时，请重试',
+          code: 'ASR_TIMEOUT',
+          detail: errMsg
+        }, 504);
+      }
       return json({
         error: '连接上游语音识别服务失败',
-        detail: String(netErr && netErr.message)
+        detail: errMsg
       }, 502);
     }
 
