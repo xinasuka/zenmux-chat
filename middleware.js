@@ -1,8 +1,8 @@
 // middleware.js
-// EdgeOne Edge Middleware for /v1/chat/completions.
-// Performs fast edge pre-validation (401 on missing/malformed zm_sk_* keys) and
-// deterministically injects Makers-Conversation-Id so OpenAI BYOK clients reuse a
-// warm sticky Agents Runtime container without client-side changes.
+// EdgeOne Edge Middleware for /v1/chat/completions and /api/plugins/sandbox.
+// Performs fast edge pre-validation (401 on missing/malformed credentials) and
+// deterministically injects Makers-Conversation-Id so clients reuse a warm sticky
+// Agents Runtime container (and isolated Sandbox VM) without burning GB-s on unauth calls.
 
 const API_KEY_PATTERN = /^zm_sk_[a-zA-Z0-9_-]{16,96}$/;
 const CONV_ID_PATTERN = /^[0-9a-zA-Z._-]{6,36}$/;
@@ -10,16 +10,23 @@ const CONV_ID_PATTERN = /^[0-9a-zA-Z._-]{6,36}$/;
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization, x-api-key, Content-Type, Accept, Makers-Conversation-Id',
+  'Access-Control-Allow-Headers': 'Authorization, x-api-key, X-Access-Token, X-Admin-Token, Content-Type, Accept, Makers-Conversation-Id',
   'Access-Control-Max-Age': '86400',
 };
 
 export const config = {
-  matcher: ['/v1/chat/completions'],
+  matcher: ['/v1/chat/completions', '/api/plugins/sandbox'],
 };
 
 function openaiError(message, type, code, status) {
   return new Response(JSON.stringify({ error: { message, type, code } }), {
+    status,
+    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' },
+  });
+}
+
+function jsonError(error, status) {
+  return new Response(JSON.stringify({ ok: false, error }), {
     status,
     headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' },
   });
@@ -35,6 +42,20 @@ function getHeader(request, name) {
   return key ? request.headers[key] || '' : '';
 }
 
+function getPathname(request) {
+  const raw = request && request.url ? String(request.url) : '';
+  if (!raw) return '';
+  try {
+    return new URL(raw).pathname;
+  } catch (_) {
+    try {
+      return new URL(raw, 'https://zenchat.local').pathname;
+    } catch (__) {
+      return raw.split('?')[0];
+    }
+  }
+}
+
 function extractClientApiKey(request) {
   const authHeader = getHeader(request, 'Authorization');
   const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
@@ -43,22 +64,49 @@ function extractClientApiKey(request) {
   return xApiKey ? xApiKey.trim() : '';
 }
 
-async function deriveConversationId(apiKey) {
-  const bytes = new TextEncoder().encode(apiKey);
+async function deriveConversationId(secret, prefix = 'api') {
+  const bytes = new TextEncoder().encode(secret);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const hex = Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
-  return `api_${hex.slice(0, 16)}`;
+  return `${prefix}_${hex.slice(0, 16)}`;
 }
 
 export async function middleware(context) {
+  const pathname = getPathname(context && context.request);
+  const isSandbox = pathname === '/api/plugins/sandbox';
+
   try {
     const { request, next } = context;
     const method = (request.method || 'GET').toUpperCase();
 
     if (method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS });
+    }
+
+    if (isSandbox) {
+      if (method !== 'POST') {
+        return jsonError(`Method ${method} not allowed.`, 405);
+      }
+
+      const adminToken = getHeader(request, 'X-Admin-Token').trim();
+      const accessToken = getHeader(request, 'X-Access-Token').trim();
+      const authSecret = adminToken || accessToken;
+      if (!authSecret) {
+        return jsonError('Missing X-Access-Token or X-Admin-Token header.', 401);
+      }
+
+      const incomingConvId = getHeader(request, 'Makers-Conversation-Id').trim();
+      const convId = CONV_ID_PATTERN.test(incomingConvId)
+        ? incomingConvId
+        : await deriveConversationId(authSecret, 'sbx');
+
+      return next({
+        headers: {
+          'Makers-Conversation-Id': convId,
+        },
+      });
     }
 
     if (method !== 'POST') {
@@ -76,7 +124,7 @@ export async function middleware(context) {
     const incomingConvId = getHeader(request, 'Makers-Conversation-Id').trim();
     const convId = CONV_ID_PATTERN.test(incomingConvId)
       ? incomingConvId
-      : await deriveConversationId(clientKey);
+      : await deriveConversationId(clientKey, 'api');
 
     return next({
       headers: {
@@ -84,11 +132,9 @@ export async function middleware(context) {
       },
     });
   } catch (err) {
-    return openaiError(
-      `Middleware internal error: ${String(err && err.message ? err.message : err)}`,
-      'server_error',
-      'middleware_error',
-      500
-    );
+    const msg = `Middleware internal error: ${String(err && err.message ? err.message : err)}`;
+    return isSandbox
+      ? jsonError(msg, 500)
+      : openaiError(msg, 'server_error', 'middleware_error', 500);
   }
 }

@@ -210,9 +210,9 @@ export function getKV(envOrContext) {
   return null;
 }
 
-// 用户访问口令鉴权：从请求头 X-Access-Token 获取，并在 EdgeOne KV 中校验状态
-export async function verifyUserToken(request, env, context) {
-  const token = (request.headers.get('X-Access-Token') || '').trim();
+// 用户访问口令鉴权核心逻辑：校验 user:* 命名空间并缓存结果
+export async function verifyUserTokenValue(rawToken, env, context) {
+  const token = typeof rawToken === 'string' ? rawToken.trim() : '';
   if (!token) {
     return { ok: false, status: 401, error: '未提供访问口令 (X-Access-Token)' };
   }
@@ -247,6 +247,11 @@ export async function verifyUserToken(request, env, context) {
   } catch (err) {
     return { ok: false, status: 500, error: 'KV 数据库查询异常', detail: String(err && err.message) };
   }
+}
+
+// 用户访问口令鉴权：从请求头 X-Access-Token 获取，并在 EdgeOne KV 中校验状态
+export async function verifyUserToken(request, env, context) {
+  return verifyUserTokenValue(request.headers.get('X-Access-Token') || '', env, context);
 }
 
 // 外部 API 密钥鉴权：仅校验 apikey:* 命名空间，与网页 user:* 口令彻底隔离
