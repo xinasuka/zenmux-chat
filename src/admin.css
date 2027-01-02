@@ -99,7 +99,7 @@ body {
   font-size: 13px;
   padding: 6px 12px;
   border-radius: 6px;
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
 }
 
 .btn-link:hover {
@@ -115,7 +115,7 @@ body {
   border-radius: 6px;
   font-size: 13px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
 }
 
 .btn-secondary:hover {
@@ -192,7 +192,7 @@ body {
   color: var(--text);
   font-size: 14px;
   
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
 }
 
 .form-input:focus {
@@ -412,7 +412,7 @@ tr:hover td {
   border-radius: 6px;
   font-size: 12px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
 }
 
 .btn-action:hover {
@@ -539,7 +539,7 @@ tr:hover td {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
 }
 
 .modal-close-btn:hover {
@@ -592,7 +592,7 @@ tr:hover td {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
 }
 
 .admin-tab:hover {

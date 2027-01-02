@@ -779,8 +779,45 @@ export function initVoiceDictation({ toast = () => {}, autoGrow = () => {}, sync
   let smoothVol = 0;
   let waveRafId = null;
   let lastSamplePushAt = 0;
+  let cachedWaveSize = { width: 240, height: 34 };
+  let cachedIsLight = false;
+  let waveResizeObserver = null;
+  let observedWaveCanvas = null;
   const SAMPLE_INTERVAL_MS = 42; // ~24 samples/sec
   const MAX_RECORD_SECONDS = 60;
+
+  function refreshWaveTheme() {
+    cachedIsLight = typeof document !== "undefined"
+      && document.documentElement
+      && typeof document.documentElement.getAttribute === "function"
+      && document.documentElement.getAttribute("data-theme") === "light";
+  }
+
+  function ensureWaveSizeObserver(canvas) {
+    if (!canvas) return;
+    if (observedWaveCanvas === canvas) return;
+    if (waveResizeObserver && typeof waveResizeObserver.disconnect === "function") {
+      try { waveResizeObserver.disconnect(); } catch (_) {}
+      waveResizeObserver = null;
+    }
+    observedWaveCanvas = canvas;
+    if (typeof ResizeObserver === "function") {
+      waveResizeObserver = new ResizeObserver((entries) => {
+        const entry = entries && entries[0];
+        if (!entry || !entry.contentRect) return;
+        const w = Math.round(entry.contentRect.width);
+        const h = Math.round(entry.contentRect.height);
+        if (w > 0 && h > 0) cachedWaveSize = { width: w, height: h };
+      });
+      waveResizeObserver.observe(canvas);
+    } else {
+      const rect = typeof canvas.getBoundingClientRect === "function" ? canvas.getBoundingClientRect() : null;
+      cachedWaveSize = {
+        width: Math.max(1, Math.round((rect && rect.width) || canvas.width || 240)),
+        height: Math.max(1, Math.round((rect && rect.height) || canvas.height || 34)),
+      };
+    }
+  }
 
   function triggerHaptic(type = "start") {
     if (typeof window !== "undefined" && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics) {
@@ -807,9 +844,9 @@ export function initVoiceDictation({ toast = () => {}, autoGrow = () => {}, sync
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const rect = typeof canvas.getBoundingClientRect === "function" ? canvas.getBoundingClientRect() : null;
-    const width = Math.max(1, Math.round((rect && rect.width) || canvas.width || 240));
-    const height = Math.max(1, Math.round((rect && rect.height) || canvas.height || 34));
+    ensureWaveSizeObserver(canvas);
+    const width = Math.max(1, cachedWaveSize.width || 240);
+    const height = Math.max(1, cachedWaveSize.height || 34);
     const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
     const targetW = Math.round(width * dpr);
     const targetH = Math.round(height * dpr);
@@ -828,10 +865,7 @@ export function initVoiceDictation({ toast = () => {}, autoGrow = () => {}, sync
     const slots = Math.max(1, Math.floor(width / step));
     const midY = height / 2;
     const maxBarH = Math.max(4, height - 6);
-    const isLight = typeof document !== "undefined"
-      && document.documentElement
-      && typeof document.documentElement.getAttribute === "function"
-      && document.documentElement.getAttribute("data-theme") === "light";
+    const isLight = cachedIsLight;
 
     const startIdx = Math.max(0, waveSamples.length - slots);
     for (let i = 0; i < slots; i++) {
@@ -865,10 +899,16 @@ export function initVoiceDictation({ toast = () => {}, autoGrow = () => {}, sync
     latestVol = 0;
     smoothVol = 0;
     lastSamplePushAt = Date.now();
+    refreshWaveTheme();
     drawWaveform();
 
+    const prefersReduced = typeof window !== "undefined"
+      && typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) return;
+
     const tick = () => {
-      if (!isDictating || isTranscribing) {
+      if (!isDictating || isTranscribing || (typeof document !== "undefined" && document.hidden)) {
         waveRafId = null;
         return;
       }
@@ -885,6 +925,7 @@ export function initVoiceDictation({ toast = () => {}, autoGrow = () => {}, sync
       }
     };
 
+    if (typeof document !== "undefined" && document.hidden) return;
     if (typeof requestAnimationFrame === "function") {
       waveRafId = requestAnimationFrame(tick);
     }
@@ -1120,6 +1161,26 @@ export function initVoiceDictation({ toast = () => {}, autoGrow = () => {}, sync
       if (e && e.key === "Escape" && (isDictating || isTranscribing)) {
         if (typeof e.preventDefault === "function") e.preventDefault();
         cancelDictation();
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        stopWaveLoop();
+      } else if (isDictating && !isTranscribing && waveRafId === null) {
+        refreshWaveTheme();
+        startWaveLoop();
+      }
+    });
+  }
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", () => {
+      if (isDictating || isTranscribing) {
+        cancelDictation();
+      }
+      if (waveResizeObserver && typeof waveResizeObserver.disconnect === "function") {
+        try { waveResizeObserver.disconnect(); } catch (_) {}
+        waveResizeObserver = null;
+        observedWaveCanvas = null;
       }
     });
   }

@@ -262,6 +262,11 @@ const makeNode = (tag = 'div', id = '', className = '') => {
     },
     appendChild(ch) {
       if (ch && typeof ch === 'object') {
+        if (ch.nodeType === 11 && Array.isArray(ch.children)) {
+          const kids = ch.children.splice(0);
+          for (const k of kids) this.appendChild(k);
+          return ch;
+        }
         ch.parentNode = this;
         this.children.push(ch);
         if (ch.tagName === 'OPTION') this.options.push(ch);
@@ -364,6 +369,11 @@ globalThis.document = {
   getElementById: (id) => byId.get(id) || null,
   createElement: (tag) => makeNode(tag),
   createElementNS: (_ns, tag) => makeNode(tag),
+  createDocumentFragment: () => {
+    const frag = makeNode('#document-fragment');
+    frag.nodeType = 11;
+    return frag;
+  },
   querySelector: () => null,
   querySelectorAll: (sel) => (sel === '.settings-select' ? settingsSelects : []),
   addEventListener: () => {},

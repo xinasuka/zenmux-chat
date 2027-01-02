@@ -174,6 +174,108 @@ function isBodyConnected(node) {
   return Boolean(node && node.isConnected !== false);
 }
 
+function splitStreamingMarkdownBlocks(src) {
+  const normalized = String(src || '').replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  const stableBlocks = [];
+  let current = [];
+  let inFence = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      current.push(line);
+      continue;
+    }
+    if (!inFence && line.trim() === '' && current.length > 0) {
+      stableBlocks.push(current.join('\n'));
+      current = [];
+      continue;
+    }
+    current.push(line);
+  }
+  const activeTail = current.join('\n');
+  return { stableBlocks, activeTail };
+}
+
+function createInlineRetryButton(onClick) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn-retry-inline';
+  btn.textContent = t('chat.retryBtn') || 'Retry';
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (typeof onClick === 'function') onClick();
+  });
+  return btn;
+}
+
+function scrollThreadIfFollowing(session) {
+  if (!isSessionVisible(session) || !el.thread) return;
+  if (state.userScrolledUp) {
+    if (el.scrollToBottomBtn) {
+      el.scrollToBottomBtn.classList.add('is-visible', 'has-new');
+    }
+    return;
+  }
+  el.thread.scrollTop = el.thread.scrollHeight;
+}
+
+function renderStreamingMarkdownInto(textNode, session, isFinal) {
+  if (!textNode) return;
+  const textKey = `${isFinal ? '1' : '0'}:${session.acc}`;
+  if (session.lastRenderedTextKey === textKey) return;
+  session.lastRenderedTextKey = textKey;
+
+  if (isFinal) {
+    textNode._streamStableWrap = null;
+    textNode._streamActiveWrap = null;
+    textNode._streamStableTexts = [];
+    textNode.innerHTML = renderMd(session.acc);
+    return;
+  }
+
+  const { stableBlocks, activeTail } = splitStreamingMarkdownBlocks(session.acc);
+  if (!textNode._streamStableWrap || textNode._streamStableWrap.parentNode !== textNode) {
+    textNode.replaceChildren();
+    const stableWrap = document.createElement('div');
+    stableWrap.className = 'md-stream-stable';
+    const activeWrap = document.createElement('div');
+    activeWrap.className = 'md-stream-active';
+    textNode.appendChild(stableWrap);
+    textNode.appendChild(activeWrap);
+    textNode._streamStableWrap = stableWrap;
+    textNode._streamActiveWrap = activeWrap;
+    textNode._streamStableTexts = [];
+  }
+
+  const stableWrap = textNode._streamStableWrap;
+  const activeWrap = textNode._streamActiveWrap;
+  const prevTexts = textNode._streamStableTexts || [];
+
+  let commonLen = 0;
+  while (commonLen < prevTexts.length && commonLen < stableBlocks.length && prevTexts[commonLen] === stableBlocks[commonLen]) {
+    commonLen++;
+  }
+  if (commonLen < prevTexts.length) {
+    while (stableWrap.children.length > commonLen) {
+      stableWrap.removeChild(stableWrap.children[stableWrap.children.length - 1]);
+    }
+    prevTexts.length = commonLen;
+  }
+
+  for (let i = prevTexts.length; i < stableBlocks.length; i++) {
+    const blockEl = document.createElement('div');
+    blockEl.className = 'md-stream-block';
+    blockEl.innerHTML = renderMd(stableBlocks[i]);
+    stableWrap.appendChild(blockEl);
+    prevTexts.push(stableBlocks[i]);
+  }
+  textNode._streamStableTexts = prevTexts;
+  activeWrap.innerHTML = (activeTail ? renderMd(activeTail) : '') + '<span class="caret"></span>';
+}
+
 export function renderSessionBody(session, isFinal = false) {
   const col = session && session.mountedBodyEl;
   if (!session || !isSessionVisible(session) || !isBodyConnected(col)) return;
@@ -227,11 +329,7 @@ export function renderSessionBody(session, isFinal = false) {
       session.mountedTextEl = textNode;
       session.lastRenderedTextKey = '';
     }
-    const textKey = `${isFinal ? '1' : '0'}:${session.acc}`;
-    if (session.lastRenderedTextKey !== textKey) {
-      session.lastRenderedTextKey = textKey;
-      session.mountedTextEl.innerHTML = renderMd(session.acc) + (isFinal ? '' : '<span class="caret"></span>');
-    }
+    renderStreamingMarkdownInto(session.mountedTextEl, session, isFinal);
   } else if (session.mountedTextEl && session.mountedTextEl.parentNode === col) {
     if (typeof col.removeChild === 'function') {
       col.removeChild(session.mountedTextEl);
@@ -452,9 +550,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
   if (typeof options.onSyncSend === 'function') options.onSyncSend();
 
   const toBottomIfVisible = () => {
-    if (isSessionVisible(session) && el.thread) {
-      el.thread.scrollTop = el.thread.scrollHeight;
-    }
+    scrollThreadIfFollowing(session);
   };
 
   const canReason = hasReasoning(config.meta || { id: config.model });
@@ -1010,6 +1106,9 @@ export async function executeAssistantStream(userMsg, options = {}) {
         if (wrap) wrap.setAttribute('data-msg-index', String(finalIndex));
         const actionsBar = createActionsToolbar(partialMsg, finalIndex, options.onRegenerate);
         col.appendChild(actionsBar);
+        if (markPartial && typeof options.onRegenerate === 'function') {
+          col.appendChild(createInlineRetryButton(() => options.onRegenerate(finalIndex)));
+        }
         updateSidebarFooter();
       }
     };
@@ -1021,17 +1120,21 @@ export async function executeAssistantStream(userMsg, options = {}) {
       return;
     }
 
+    const errText = formatStreamError(e, hasPartial);
     if (hasPartial) {
       await persistPartialMessage(true);
     } else if (isSessionVisible(session) && isBodyConnected(session.mountedBodyEl)) {
       const col = session.mountedBodyEl;
-      const wrap = col.closest ? col.closest('.msg') : col.parentNode;
-      if (wrap && wrap.parentNode) {
-        wrap.parentNode.removeChild(wrap);
+      col.replaceChildren();
+      const errDiv = document.createElement('div');
+      errDiv.className = 'msg-text msg-error-text';
+      errDiv.textContent = errText;
+      col.appendChild(errDiv);
+      if (typeof options.onRegenerate === 'function') {
+        col.appendChild(createInlineRetryButton(() => options.onRegenerate(c.messages.length)));
       }
     }
 
-    const errText = formatStreamError(e, hasPartial);
     toast(isSessionVisible(session) ? errText : `[${c.title || 'Chat'}] ${errText}`, 'error');
   } finally {
     detachSessionDom(c.id);
@@ -1102,9 +1205,7 @@ export async function executeImageGeneration(userMsg, options = {}) {
   if (typeof options.onSyncSend === 'function') options.onSyncSend();
 
   const toBottomIfVisible = () => {
-    if (isSessionVisible(session) && el.thread) {
-      el.thread.scrollTop = el.thread.scrollHeight;
-    }
+    scrollThreadIfFollowing(session);
   };
 
   const prompt = userMsg.content;
@@ -1317,13 +1418,29 @@ export async function executeImageGeneration(userMsg, options = {}) {
     if (session.deleted) return;
     if (err.name === 'AbortError') {
       if (isSessionVisible(session) && isBodyConnected(session.mountedSkeletonEl)) {
-        session.mountedSkeletonEl.innerHTML = `<div class="msg-text" style="color:var(--fg-dim);padding:8px">${t('chat.imageCancelled')}</div>`;
+        session.mountedSkeletonEl.replaceChildren();
+        const notice = document.createElement('div');
+        notice.className = 'msg-text';
+        notice.style.cssText = 'color:var(--fg-dim);padding:8px';
+        notice.textContent = t('chat.imageCancelled');
+        session.mountedSkeletonEl.appendChild(notice);
+        if (typeof options.onRegenerate === 'function') {
+          session.mountedSkeletonEl.appendChild(createInlineRetryButton(() => options.onRegenerate(c.messages.length)));
+        }
       }
     } else {
       const errText = err.message || String(err);
       toast(isSessionVisible(session) ? errText : `[${c.title || 'Image'}] ${errText}`, 'error');
       if (isSessionVisible(session) && isBodyConnected(session.mountedSkeletonEl)) {
-        session.mountedSkeletonEl.innerHTML = `<div class="msg-text" style="color:var(--danger);padding:8px">${t('chat.imageFailed', { message: esc(errText) })}</div>`;
+        session.mountedSkeletonEl.replaceChildren();
+        const notice = document.createElement('div');
+        notice.className = 'msg-text';
+        notice.style.cssText = 'color:var(--danger);padding:8px';
+        notice.textContent = t('chat.imageFailed', { message: errText });
+        session.mountedSkeletonEl.appendChild(notice);
+        if (typeof options.onRegenerate === 'function') {
+          session.mountedSkeletonEl.appendChild(createInlineRetryButton(() => options.onRegenerate(c.messages.length)));
+        }
       }
     }
   } finally {

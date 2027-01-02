@@ -2338,7 +2338,9 @@ export function initSettingsPickers() {
       }
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && document.querySelector('.settings-picker-panel.open:not([popover])')) {
+        e.preventDefault();
+        e.stopPropagation();
         closeAllSettingsPickers();
       }
     });

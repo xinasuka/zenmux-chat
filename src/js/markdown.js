@@ -2,25 +2,43 @@
 // High-performance streaming Markdown compiler, code fences, inline syntax, and thinking process renderer.
 
 import { esc } from './state.js';
+import { t } from './i18n.js';
 
 const SENT = String.fromCharCode(1);
+const INLINE_SENT = String.fromCharCode(2);
 
 export function inline(s) {
-  s = s.replace(/`([^`\n]+?)`/g, '<code>$1</code>');
+  const tokens = [];
+  const hold = (html) => {
+    const idx = tokens.length;
+    tokens.push(html);
+    return INLINE_SENT + 'I' + idx + INLINE_SENT;
+  };
+
+  // Protect inline code, images, and links BEFORE emphasis regexes so URLs with _ or * stay intact
+  s = s.replace(/`([^`\n]+?)`/g, (_m, code) => hold('<code>' + code + '</code>'));
+  s = s.replace(/!\[([^\]\n]*)\]\((https?:\/\/[^\s)"'<>]+)\)/g, (_m, alt, url) => (
+    hold('<img src="' + url + '" alt="' + alt + '" class="chat-md-img" loading="lazy">')
+  ));
+  s = s.replace(/\[([^\]\n]*)\]\((https?:\/\/[^\s)"'<>]+)\)/g, (_m, label, url) => (
+    hold('<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + '</a>')
+  ));
+
   s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/__([^_\n]+?)__/g, '<strong>$1</strong>');
   s = s.replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\*)/g, '$1<em>$2</em>');
+  s = s.replace(/(^|[^_\w])_([^_\n]+?)_(?!_)/g, '$1<em>$2</em>');
   s = s.replace(/~~([^~\n]+?)~~/g, '<del>$1</del>');
-  s = s.replace(/!\[([^\]\n]*)\]\((https?:\/\/[^\s)"'<>]+)\)/g, '<img src="$2" alt="$1" class="chat-md-img" loading="lazy">');
-  s = s.replace(/\[([^\]\n]*)\]\((https?:\/\/[^\s)"'<>]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-  return s;
+
+  return s.replace(new RegExp(INLINE_SENT + 'I(\\d+)' + INLINE_SENT, 'g'), (_m, idx) => tokens[+idx] || '');
 }
 
 function splitRow(line) {
   return line.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim());
 }
 
-const RE_FENCE = /```[a-zA-Z0-9_+#-]*\n?([\s\S]*?)```/g;
+const RE_FENCE = /```([a-zA-Z0-9_+#.-]*)\n?([\s\S]*?)```/g;
+const RE_FENCE_OPEN = /^\s*```/;
 const RE_HEAD = /^(#{1,4})\s+(.*)$/;
 const RE_HR = /^\s*(-{3,}|\*{3,}|_{3,})\s*$/;
 const RE_QUOTE = /^\s*>/;
@@ -28,12 +46,35 @@ const RE_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const RE_UL = /^\s*[-*+]\s+/;
 const RE_TBL_SEP = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)+\|?\s*$/;
 
+function closeTrailingUnclosedFence(text) {
+  const lines = text.split('\n');
+  let fenceCount = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (RE_FENCE_OPEN.test(lines[i])) fenceCount++;
+  }
+  return fenceCount % 2 === 1 ? text + '\n```' : text;
+}
+
 export function renderMd(src) {
   const blocks = [];
   let text = String(src || '').replace(/\r\n?/g, '\n');
+  text = closeTrailingUnclosedFence(text);
 
-  text = text.replace(RE_FENCE, (m, code) => {
-    blocks.push('<pre><code>' + esc(code.replace(/\n$/, '')) + '</code></pre>');
+  const copyLabel = t('chat.copyCode') || 'Copy';
+
+  text = text.replace(RE_FENCE, (_m, lang, code) => {
+    const cleanLang = String(lang || '').trim().toLowerCase();
+    const langHtml = cleanLang ? '<span class="md-code-lang">' + esc(cleanLang) + '</span>' : '<span class="md-code-lang"></span>';
+    blocks.push(
+      '<div class="md-code-block">' +
+        '<div class="md-code-header">' +
+          langHtml +
+          '<span class="md-code-copy-status visually-hidden" role="status" aria-live="polite"></span>' +
+          '<button type="button" class="md-code-copy-btn" aria-label="' + esc(copyLabel) + '">' + esc(copyLabel) + '</button>' +
+        '</div>' +
+        '<pre><code>' + esc(code.replace(/\n$/, '')) + '</code></pre>' +
+      '</div>'
+    );
     return '\n' + SENT + 'B' + (blocks.length - 1) + SENT + '\n';
   });
 
@@ -79,7 +120,7 @@ export function renderMd(src) {
       }
       const thead = '<tr>' + head.map((c) => '<th>' + inline(esc(c)) + '</th>').join('') + '</tr>';
       const tbody = rows.map((r) => '<tr>' + r.map((c) => '<td>' + inline(esc(c)) + '</td>').join('') + '</tr>').join('');
-      out.push('<table><thead>' + thead + '</thead><tbody>' + tbody + '</tbody></table>');
+      out.push('<div class="md-table-wrap" role="region" tabindex="0" aria-label="Table"><table><thead>' + thead + '</thead><tbody>' + tbody + '</tbody></table></div>');
       continue;
     }
 
@@ -96,7 +137,7 @@ export function renderMd(src) {
         } else break;
       }
       const tag = ordered ? 'ol' : 'ul';
-      out.push('<' + tag + '>' + items.map((t) => '<li>' + inline(esc(t)).replace(/\n/g, '<br>') + '</li>').join('') + '</' + tag + '>');
+      out.push('<' + tag + '>' + items.map((item) => '<li>' + inline(esc(item)).replace(/\n/g, '<br>') + '</li>').join('') + '</' + tag + '>');
       continue;
     }
 

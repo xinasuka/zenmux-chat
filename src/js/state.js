@@ -198,6 +198,7 @@ export const state = {
   unreadDoneIds: new Set(),
   drafts: new Map(),
   activeView: 'chat',
+  userScrolledUp: false,
   sidebarSections: {
     pinnedCollapsed: getStorageItem(LS.sidebarPinnedCollapsed) === '1',
     recentsCollapsed: getStorageItem(LS.sidebarRecentsCollapsed) === '1',

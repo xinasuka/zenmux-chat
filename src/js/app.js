@@ -145,6 +145,10 @@ export function toggleSidebar() {
 export function autoGrow() {
   if (!el.input) return;
   if (el.input.style.display === 'none') return;
+  if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content')) {
+    el.input.style.removeProperty('height');
+    return;
+  }
   el.input.style.height = 'auto';
   const sh = el.input.scrollHeight;
   if (sh > 0) {
@@ -1109,26 +1113,56 @@ export function syncLangPillsUI(lang = state.lang) {
 
 export function setActiveView(view = 'chat') {
   const next = view === 'plugins' ? 'plugins' : 'chat';
+  const changed = state.activeView !== next;
   state.activeView = next;
   const isPlugins = next === 'plugins';
 
-  const mainEl = el.main || (typeof document !== 'undefined' ? document.getElementById('main') : null);
-  if (mainEl) mainEl.classList.toggle('view-plugins', isPlugins);
-  if (el.pluginsView) el.pluginsView.classList.toggle('hide', !isPlugins);
-  if (el.pluginsBackBtn) el.pluginsBackBtn.classList.toggle('hide', !isPlugins);
-  if (el.modelPickerWrap) el.modelPickerWrap.classList.toggle('hide', isPlugins);
-  if (el.pluginsBtn) el.pluginsBtn.classList.toggle('is-current', isPlugins);
+  const applyViewDom = () => {
+    const mainEl = el.main || (typeof document !== 'undefined' ? document.getElementById('main') : null);
+    if (mainEl) mainEl.classList.toggle('view-plugins', isPlugins);
+    if (el.pluginsView) el.pluginsView.classList.toggle('hide', !isPlugins);
+    if (el.pluginsBackBtn) el.pluginsBackBtn.classList.toggle('hide', !isPlugins);
+    if (el.modelPickerWrap) el.modelPickerWrap.classList.toggle('hide', isPlugins);
+    if (el.pluginsBtn) el.pluginsBtn.classList.toggle('is-current', isPlugins);
 
-  if (isPlugins) {
-    closeModelPicker();
-    closeAllParamPickers();
-    if (el.pluginsImgNotice) el.pluginsImgNotice.classList.toggle('hide', !state.isImageMode);
-    renderPluginsModalList();
-    renderConvList();
+    if (isPlugins) {
+      closeModelPicker();
+      closeAllParamPickers();
+      if (el.pluginsImgNotice) el.pluginsImgNotice.classList.toggle('hide', !state.isImageMode);
+      renderPluginsModalList();
+      renderConvList();
+    } else {
+      renderConvList();
+      syncSend();
+      autoGrow();
+    }
+  };
+
+  const focusViewTarget = () => {
+    if (isPlugins) {
+      const heading = el.pluginsView && typeof el.pluginsView.querySelector === 'function'
+        ? el.pluginsView.querySelector('.plugins-page-title')
+        : null;
+      if (heading && typeof heading.focus === 'function') heading.focus({ preventScroll: true });
+    } else if (!isMobileScreen() && el.input && typeof el.input.focus === 'function') {
+      el.input.focus({ preventScroll: true });
+    }
+  };
+
+  const prefersReduced = typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (changed && !prefersReduced && typeof document !== 'undefined' && typeof document.startViewTransition === 'function') {
+    const vt = document.startViewTransition(applyViewDom);
+    if (vt && vt.finished && typeof vt.finished.then === 'function') {
+      vt.finished.then(focusViewTarget).catch(() => {});
+    } else {
+      focusViewTarget();
+    }
   } else {
-    renderConvList();
-    syncSend();
-    autoGrow();
+    applyViewDom();
+    if (changed) focusViewTarget();
   }
 }
 
@@ -1737,7 +1771,9 @@ export function renderConvList(opts = {}) {
 
     const itemsWrap = document.createElement('div');
     itemsWrap.className = 'conv-section-items';
-    convs.forEach((c) => itemsWrap.appendChild(buildConvRow(c)));
+    const itemsFrag = document.createDocumentFragment();
+    convs.forEach((c) => itemsFrag.appendChild(buildConvRow(c)));
+    itemsWrap.appendChild(itemsFrag);
 
     header.addEventListener('click', () => {
       const stateKey = sectionKey === 'pinned' ? 'pinnedCollapsed' : 'recentsCollapsed';
@@ -1751,9 +1787,10 @@ export function renderConvList(opts = {}) {
 
     sec.appendChild(header);
     sec.appendChild(itemsWrap);
-    el.convList.appendChild(sec);
+    sectionFrag.appendChild(sec);
   }
 
+  const sectionFrag = document.createDocumentFragment();
   const pinnedConvs = state.conversations
     .filter((c) => Boolean(c.pinned))
     .sort((a, b) => (b.pinnedAt || b.updatedAt || 0) - (a.pinnedAt || a.updatedAt || 0));
@@ -1765,6 +1802,7 @@ export function renderConvList(opts = {}) {
   if (recentConvs.length > 0) {
     renderSection('recents', t('sidebar.recentsSection'), recentConvs, Boolean(state.sidebarSections.recentsCollapsed));
   }
+  el.convList.appendChild(sectionFrag);
 }
 
 export function createNewConversation() {
@@ -1880,6 +1918,7 @@ export function renderThread() {
   }
 
   if (c && Array.isArray(c.messages)) {
+    const frag = document.createDocumentFragment();
     c.messages.forEach((m, idx) => {
       const imgMeta = m.type === 'image' ? {
         imageId: m.imageId,
@@ -1889,16 +1928,21 @@ export function renderThread() {
         url: m.url,
       } : null;
 
-      el.threadInner.appendChild(
+      frag.appendChild(
         bubble(m.role, m.content, m.images, m.reasoning, m.files, m.displayContent, m.sources, m.usage, m.model, idx, regenerateFrom, imgMeta)
       );
     });
+    el.threadInner.appendChild(frag);
     applyCompactionToThreadDom(el.threadInner, c);
   }
   if (hasActive) {
     mountActiveSession(c.id);
   }
   updateSidebarFooter();
+  state.userScrolledUp = false;
+  if (el.scrollToBottomBtn) {
+    el.scrollToBottomBtn.classList.remove('is-visible', 'has-new');
+  }
   if (el.thread) el.thread.scrollTop = el.thread.scrollHeight;
 }
 
@@ -2259,10 +2303,68 @@ function initEventListeners() {
   });
 
   if (el.thread) {
-    el.thread.addEventListener('click', (e) => {
+    el.thread.addEventListener('click', async (e) => {
+      const copyBtn = e.target.closest('.md-code-copy-btn');
+      if (copyBtn) {
+        e.stopPropagation();
+        const block = copyBtn.closest('.md-code-block');
+        const codeEl = block ? block.querySelector('pre code') : null;
+        if (!codeEl) return;
+        const text = typeof codeEl.innerText === 'string' && codeEl.innerText.length
+          ? codeEl.innerText
+          : (codeEl.textContent || '');
+        const ok = await copyText(text);
+        const statusEl = block.querySelector('.md-code-copy-status');
+        const defaultLabel = t('chat.copyCode') || 'Copy';
+        if (ok) {
+          copyBtn.dataset.copied = 'true';
+          delete copyBtn.dataset.failed;
+          const copiedLabel = t('chat.codeCopied') || 'Copied';
+          copyBtn.textContent = copiedLabel;
+          if (statusEl) statusEl.textContent = copiedLabel;
+        } else {
+          copyBtn.dataset.failed = 'true';
+          delete copyBtn.dataset.copied;
+          const failedLabel = t('common.copyFailed') || 'Copy failed';
+          copyBtn.textContent = failedLabel;
+          if (statusEl) statusEl.textContent = failedLabel;
+        }
+        clearTimeout(copyBtn._resetTimer);
+        copyBtn._resetTimer = setTimeout(() => {
+          delete copyBtn.dataset.copied;
+          delete copyBtn.dataset.failed;
+          copyBtn.textContent = defaultLabel;
+          if (statusEl) statusEl.textContent = '';
+        }, 1800);
+        return;
+      }
       const img = e.target.closest('.chat-md-img, .body img');
       if (img && img.src) {
         openLightbox(img.src);
+      }
+    });
+    el.thread.addEventListener('scroll', () => {
+      const dist = el.thread.scrollHeight - el.thread.scrollTop - el.thread.clientHeight;
+      state.userScrolledUp = dist > 140;
+      if (el.scrollToBottomBtn) {
+        el.scrollToBottomBtn.classList.toggle('is-visible', dist > 140);
+        if (dist <= 40) el.scrollToBottomBtn.classList.remove('has-new');
+      }
+    }, { passive: true });
+  }
+  if (el.scrollToBottomBtn) {
+    el.scrollToBottomBtn.addEventListener('click', () => {
+      state.userScrolledUp = false;
+      el.scrollToBottomBtn.classList.remove('has-new', 'is-visible');
+      if (el.thread) {
+        const prefersReduced = typeof window !== 'undefined'
+          && typeof window.matchMedia === 'function'
+          && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (typeof el.thread.scrollTo === 'function') {
+          el.thread.scrollTo({ top: el.thread.scrollHeight, behavior: prefersReduced ? 'auto' : 'smooth' });
+        } else {
+          el.thread.scrollTop = el.thread.scrollHeight;
+        }
       }
     });
   }
@@ -2311,8 +2413,15 @@ function initEventListeners() {
   }
 
   if (el.modelSearchInput) {
+    let modelSearchTimer = null;
     el.modelSearchInput.addEventListener('input', () => {
-      filterModelPicker(el.modelSearchInput.value);
+      clearTimeout(modelSearchTimer);
+      const val = el.modelSearchInput.value;
+      if (!val.trim()) {
+        filterModelPicker('');
+        return;
+      }
+      modelSearchTimer = setTimeout(() => filterModelPicker(el.modelSearchInput.value), 60);
     });
     el.modelSearchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -2360,7 +2469,9 @@ function initEventListeners() {
       localStorage.setItem(LS.model, state.model);
       syncSend();
       syncModelCapabilities();
-      renderThread();
+      if (!state.currentConv || !state.currentConv.messages || state.currentConv.messages.length === 0) {
+        renderThread();
+      }
     });
   }
 
@@ -2499,8 +2610,15 @@ function initEventListeners() {
   });
   if (el.pluginsBackBtn) el.pluginsBackBtn.addEventListener('click', closePluginsPage);
   if (el.pluginsSearchInput) {
+    let pluginsSearchTimer = null;
     el.pluginsSearchInput.addEventListener('input', () => {
-      renderPluginsModalList(el.pluginsSearchInput.value);
+      clearTimeout(pluginsSearchTimer);
+      const val = el.pluginsSearchInput.value;
+      if (!val.trim()) {
+        renderPluginsModalList('');
+        return;
+      }
+      pluginsSearchTimer = setTimeout(() => renderPluginsModalList(el.pluginsSearchInput.value), 60);
     });
   }
   if (el.pluginsSearchClear) {
@@ -2723,11 +2841,18 @@ function initEventListeners() {
       return;
     }
     if (e.key === 'Escape') {
-      if (el.lightbox && el.lightbox.open) closeLightbox();
-      else if (el.searchModal && el.searchModal.open) closeSearchModal();
-      else if (el.settingsModal && el.settingsModal.open) closeSettingsModal();
-      else if (isMobileScreen() && el.sidebar && el.sidebar.classList.contains('open')) closeSidebar({ restoreFocus: true });
-      else if (state.activeView === 'plugins') {
+      const openDialog = document.querySelector('dialog[open]');
+      if (openDialog) {
+        if (typeof openDialog.showModal !== 'function') {
+          if (el.lightbox && el.lightbox.open) closeLightbox();
+          else if (el.searchModal && el.searchModal.open) closeSearchModal();
+          else if (el.settingsModal && el.settingsModal.open) closeSettingsModal();
+        }
+        return;
+      }
+      if (isMobileScreen() && el.sidebar && el.sidebar.classList.contains('open')) {
+        closeSidebar({ restoreFocus: true });
+      } else if (state.activeView === 'plugins') {
         closePluginsPage();
       }
     }
