@@ -3885,21 +3885,20 @@
       margin: 0 auto 6px !important;
       flex-shrink: 0 !important;
     }
-    .settings-modal {
-      width: 100% !important;
-      max-width: 100% !important;
-      height: auto !important;
-      max-height: 85dvh !important;
-      overflow: hidden !important;
-      display: flex !important;
-      flex-direction: column !important;
-      border-radius: 20px 20px 0 0 !important;
-      border-bottom: none !important;
-      box-shadow: 0 -12px 48px rgba(0,0,0,.65) !important;
-      padding: 14px 16px max(14px, env(safe-area-inset-bottom)) !important;
-      gap: 10px !important;
-      margin: 0 !important;
-      animation: sheetSlideUp .25s cubic-bezier(.16,1,.3,1) forwards !important;
+    dialog.settings-modal[open] {
+      width: 100%;
+      max-width: 100%;
+      height: auto;
+      max-height: 85dvh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      border-radius: 20px 20px 0 0;
+      border-bottom: none;
+      box-shadow: 0 -12px 48px rgba(0,0,0,.65);
+      padding: 14px 16px max(14px, env(safe-area-inset-bottom, 0px));
+      gap: 10px;
+      margin: 0;
     }
     .settings-modal-header {
       flex: 0 0 auto !important;
@@ -4721,7 +4720,8 @@ dialog.settings-modal:not([open]),
 dialog.search-modal:not([open]),
 dialog.lightbox:not([open]),
 dialog.confirm-dialog:not([open]) {
-  display: none;
+  display: none !important;
+  pointer-events: none;
 }
 dialog.settings-modal::backdrop,
 dialog.search-modal::backdrop,
@@ -4764,14 +4764,21 @@ dialog.search-modal[open] {
 }
 @media (max-width: 768px) {
   dialog.settings-modal[open] {
+    position: fixed;
     inset: auto 0 0 0;
     margin: 0;
     width: 100%;
     max-width: 100%;
+    height: auto;
     max-height: 85dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
     border-radius: 20px 20px 0 0;
     border-bottom: none;
+    box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.65);
     padding: 14px 16px max(14px, env(safe-area-inset-bottom, 0px));
+    gap: 10px;
   }
   dialog.search-modal[open] {
     margin: max(10px, env(safe-area-inset-top, 0px)) auto auto;

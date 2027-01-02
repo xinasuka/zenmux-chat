@@ -113,10 +113,10 @@ function closeOpenConvActions(exceptRow = null) {
 
 export function closeSidebar({ restoreFocus = false } = {}) {
   closeOpenConvActions();
+  if (el.main) el.main.inert = false;
   if (isMobileScreen()) {
     if (el.sidebar) el.sidebar.classList.remove('open');
     if (el.sidebarBackdrop) el.sidebarBackdrop.classList.remove('active');
-    if (el.main) el.main.inert = false;
     if (el.burger) {
       el.burger.setAttribute('aria-expanded', 'false');
       if (restoreFocus) el.burger.focus();
@@ -2375,6 +2375,14 @@ function initEventListeners() {
   }
 
   if (el.sidebarBackdrop) el.sidebarBackdrop.addEventListener('click', closeSidebar);
+  window.addEventListener('resize', () => {
+    if (!isMobileScreen()) {
+      if (el.sidebar && el.sidebar.classList.contains('open')) el.sidebar.classList.remove('open');
+      if (el.sidebarBackdrop && el.sidebarBackdrop.classList.contains('active')) el.sidebarBackdrop.classList.remove('active');
+      if (el.main) el.main.inert = false;
+      if (el.burger) el.burger.setAttribute('aria-expanded', 'false');
+    }
+  });
   if (el.newChat) el.newChat.addEventListener('click', () => {
     createNewConversation();
     if (isMobileScreen()) closeSidebar();
