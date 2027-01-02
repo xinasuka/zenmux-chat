@@ -369,6 +369,10 @@ export const TRANSLATIONS = {
       versionApplying: '正在应用更新…',
       versionCheckFail: '检查更新失败，请稍后重试',
 
+      catGeneral: '常规',
+      catPersonalization: '个性化',
+      catVoice: '语音与音频',
+      catAbout: '关于',
       resetSettings: '重置',
       clearInstructions: '清空指令',
       clearInstructionsConfirm: '确定要清空自定义指令吗？',
@@ -861,6 +865,10 @@ export const TRANSLATIONS = {
       versionApplying: 'Applying update...',
       versionCheckFail: 'Failed to check for updates, please try again later',
 
+      catGeneral: 'General',
+      catPersonalization: 'Personalization',
+      catVoice: 'Voice & Audio',
+      catAbout: 'About',
       resetSettings: 'Reset',
       clearInstructions: 'Clear Instructions',
       clearInstructionsConfirm: 'Clear your custom instructions?',
