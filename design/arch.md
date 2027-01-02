@@ -364,7 +364,7 @@ flowchart LR
 - **Top-K Lazy Excerpts & UX Integration**:
   - Only the top `30` sorted matches undergo Markdown-stripped ~96-character snippet extraction (`buildSnippet`) and span-merged, XSS-safe `<mark class="search-mark">` highlighting (`highlightSearchText`).
   - Empty-query state groups the 30 most recent threads by local-midnight boundaries (`Today`, `Yesterday`, `Previous 7 Days`, `Earlier`).
-  - Input handling honors CJK IME composition (`compositionstart`/`compositionend`) with a `50ms` debounce (bypassed on clear or `Enter`), triggers exclusively from `#sidebar-search-btn` (no global `Cmd/Ctrl+K` shortcut, consistent with the rest of the workspace; `Esc` closes the dialog), and jumps directly to `.msg[data-msg-index]` with a `1.8s` `.is-search-target` pulse on message-body hits.
+  - Input handling honors CJK IME composition (`isImeComposing(e)`) with a `50ms` debounce (bypassed on clear or `Enter`), triggers via `#sidebar-search-btn` or `Cmd/Ctrl+K` (`Cmd/Ctrl+Shift+O` starts a new chat; `Esc` closes the active Top Layer dialog), and jumps directly to `.msg[data-msg-index]` with a `1.8s` `.is-search-target` pulse on message-body hits.
 - **Empirical Performance & Memory Profile**:
   - **Latency (2,000 bilingual conversations / 8,000 messages)**: lazy initial build `~275 ms`, incremental 1-conversation sync `~3.7 ms`, average query `~1.6 ms` (`1`-char fast path `~0.5–1.3 ms`, max `~5.2 ms`).
   - **Memory (1,000 bilingual conversations / 6,000 messages, `0.71 MB` raw UTF-8)**: `7,467` unique token keys, `171,519` posting entries, `~18.2 MB` V8 heap delta (deduplicated per chat via `Set`, bounded by Zipf/Heaps sub-linear vocabulary growth).
@@ -386,6 +386,13 @@ flowchart LR
   - Scripts (`python`, `bash`, `node`) are transported via base64 into `/tmp/_zen_exec_<id>.<ext>` and executed with `cwd: /home/user` (`5..120s` timeout).
   - Deliverables written to `/home/user/out/` (plus allowlisted explicit `output_files` inside `/home/user/` or `/tmp/`) are returned as binary-safe base64 (`4 MiB`/file, `6 MiB` total, max 10 files).
 - **IndexedDB `v4` Artifact Store & UI**: `code_sandbox.execute()` strips raw base64 bytes, saves binary `Blob`s into the dedicated `artifacts` IndexedDB store (`src/js/db.js`, indexed by `convId`, cascade-deleted with conversations), and returns only lightweight `{ id, name, mime, size }` metadata to the LLM and message record. `createArtifactsElement()` renders inline image previews (click to lightbox) and one-click download cards for documents/archives; shared snapshots display compact read-only artifact badges.
+
+### 5.8 Modern Web Platform & UX Architecture (`v2.42.0`)
+- **Browser Support Policy (`AGENTS.md` §1.4)**: Baseline Widely Available features are used natively; Newly/Limited Availability features use progressive enhancement with zero external polyfill npm packages to preserve iOS Safari and Capacitor WebView compatibility.
+- **Native Top Layer Modals & Popover Pickers**: `#settings-modal`, `#search-modal`, `#lightbox`, `#confirm-dialog`, and admin dialogs (`#edit-modal`, `#edit-apikey-modal`, `#admin-confirm-dialog`) use native `<dialog closedby="any">` with `showModal()`/`close()` and pointer-bounds light-dismiss fallback. Settings dropdown panels stay inside their modal `<dialog>` subtree using `popover="auto"` and CSS Anchor Positioning (`position-area: block-end`) so nested `Escape` closes only the picker without dismissing the parent dialog. `#toast` uses `popover="manual"`.
+- **Tokens, Color Scheme & Adaptive Layout**: Unified `:root` design tokens adopt `color-scheme: light dark` and `light-dark()`, synced `<meta name="color-scheme">` anti-FOUC scripts, `scrollbar-color`/`scrollbar-gutter: stable` with `@supports not` WebKit fallbacks, `100dvh` with full `env(safe-area-inset-*)` padding, container queries (`main-pane`, `plugins-pane`), `field-sizing: content` on `#input` (with `autoGrow()` fallback), `@starting-style`/`allow-discrete` dialog transitions, `::details-content` disclosure animations, `content-visibility: auto` on long lists, `prefers-reduced-motion`, and `forced-colors` support.
+- **Motion, Incremental Streaming Markdown & Scroll Control**: View transitions (`document.startViewTransition()`) animate `chat` <-> `plugins` switches with focus routing (skipped under reduced motion). `src/js/markdown.js` protects inline code, images, and links before emphasis parsing, closes unclosed trailing fences during streaming, wraps tables in `.md-table-wrap`, and emits `.md-code-block` headers with delegated copy + live status announcements. `src/js/chat.js` splits completed Markdown blocks during streaming to preserve text selection and `<pre>` scroll, respects `state.userScrolledUp` via `#scroll-to-bottom-btn`, and provides inline Retry buttons on failed/partial turns.
+- **Security, IME Safety & Resource Hygiene**: Centralized `isImeComposing(e)` (defeating Safari WebKit bug 165004), `isSafeUrl()` URL validation, exact semver validation in `isNewerVersion()`, strict `e.origin` checking on `ZENCHAT_SNAPSHOT_IMPORT` `postMessage`, SHA-384 SRI on PDF.js 3.11.174 with `pdf.destroy()`/canvas zeroing, `AbortSignal.any`/`timeout` across plugin & audio fetches, LRU-capped TTS blob cache (`20` entries), `ResizeObserver`-cached waveform rendering pausing on `document.hidden`/`prefers-reduced-motion`, and `pagehide` microphone cleanup.
 
 ## 6. GitOps, Semantic Versioning & CI/CD Pipeline
 
@@ -416,9 +423,9 @@ gitGraph
 
 ### 6.3 Pre-Commit Verification Gate
 Before staging and committing revisions, all code must pass deterministic quality gates via `npm run verify` (`scripts/verify.js`):
-1. **Syntax Integrity**: `node --check` across all 51 first-party JavaScript files under `middleware.js`, `agents/`, `cloud-functions/`, `edge-functions/`, `scripts/`, and `src/`.
+1. **Syntax Integrity**: `node --check` across all 53 first-party JavaScript files under `middleware.js`, `agents/`, `cloud-functions/`, `edge-functions/`, `scripts/`, and `src/`.
 2. **Import/Export Integrity**: Verifies all relative named ES module imports resolve to real exports.
 3. **DOM ID Parity**: Confirms all `state.js` `$()` DOM selectors match `src/index.html`.
 4. **i18n Parity & Resolution**: Validates symmetric `zh`/`en` resolution across all HTML `data-i18n*` attributes and JS `t()` calls.
-5. **Production Bundle & Boot Smoke Test**: Runs `esbuild` with zero errors/warnings and executes `await initApp()` to catch boot-time `ReferenceError`s; `npm run build` compiles `dist/`.
-6. **Style Compliance & Atomic Sync**: Zero emojis across `README.md`, `design/arch.md`, and `AGENTS.md`, followed by lockstep `git commit` and `git push origin main`.
+5. **Production Bundle & Boot Smoke Test**: Runs `esbuild` with zero errors/warnings and executes `await initApp()` against hydrated DOM nodes (including real picker `MutationObserver` infinite-loop detection and `syncEffort()`); `npm run build` compiles `dist/`.
+6. **Style Compliance & Atomic Sync**: Zero emojis across `README.md`, `design/arch.md`, `design/design.md`, and `AGENTS.md`, followed by lockstep `git commit` and `git push`.
