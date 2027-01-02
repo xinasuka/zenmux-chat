@@ -2479,6 +2479,7 @@
   }
   /* Automatically suppress floating update banner whenever any modal sheet or dialog is open */
   body.has-modal-open .update-banner,
+  body:has(dialog[open]) .update-banner,
   body:has(.modal-backdrop:not(.hide)) .update-banner,
   body:has(.model-picker-wrap.open) .update-banner {
     opacity: 0 !important;
@@ -2832,6 +2833,9 @@
   }
   .plugin-switch input:checked + .plugin-switch-slider{
     background:var(--accent);border-color:var(--accent);
+  }
+  .plugin-switch input:focus-visible + .plugin-switch-slider{
+    outline:2px solid var(--focus-ring);outline-offset:2px;
   }
   .plugin-switch input:checked + .plugin-switch-slider:before{
     transform:translateX(16px);
@@ -4742,6 +4746,25 @@ dialog.settings-modal[open] {
 dialog.search-modal[open] {
   margin: min(11dvh, 96px) auto auto;
   max-height: 74dvh;
+}
+@media (max-width: 768px) {
+  dialog.settings-modal[open] {
+    inset: auto 0 0 0;
+    margin: 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 85dvh;
+    border-radius: 20px 20px 0 0;
+    border-bottom: none;
+    padding: 14px 16px max(14px, env(safe-area-inset-bottom, 0px));
+  }
+  dialog.search-modal[open] {
+    margin: max(10px, env(safe-area-inset-top, 0px)) auto auto;
+    width: calc(100% - 20px);
+    max-width: calc(100% - 20px);
+    max-height: calc(var(--search-vv-height, 100dvh) - max(20px, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)));
+    border-radius: 14px;
+  }
 }
 dialog.confirm-dialog[open] {
   margin: auto;

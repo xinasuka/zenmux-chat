@@ -1686,10 +1686,14 @@ export function enterThreadShareMode({ dyads, selectedDyadIds, onSelectionChange
       if (userEl) {
         userEl.classList.toggle('share-turn-selected', isSelected);
         userEl.classList.toggle('share-turn-unselected', !isSelected);
+        const ov = userEl.querySelector(`.msg-share-overlay[data-dyad-id="${d.id}"]`);
+        if (ov) ov.setAttribute('aria-pressed', String(isSelected));
       }
       if (asstEl) {
         asstEl.classList.toggle('share-turn-selected', isSelected);
         asstEl.classList.toggle('share-turn-unselected', !isSelected);
+        const ov = asstEl.querySelector(`.msg-share-overlay[data-dyad-id="${d.id}"]`);
+        if (ov) ov.setAttribute('aria-pressed', String(isSelected));
       }
     });
   }
@@ -1714,15 +1718,30 @@ export function enterThreadShareMode({ dyads, selectedDyadIds, onSelectionChange
     overlay.className = 'msg-share-overlay';
     overlay.setAttribute('data-dyad-id', dyadId);
     overlay.setAttribute('role', 'button');
-    overlay.title = t('share.toggleDyad') || '点击切换此轮对话选择状态';
+    overlay.setAttribute('tabindex', '0');
+    overlay.setAttribute('aria-pressed', String(selectedDyadIds.has(dyadId)));
+    const toggleLabel = t('share.toggleDyad') || '点击切换此轮对话选择状态';
+    overlay.title = toggleLabel;
+    overlay.setAttribute('aria-label', toggleLabel);
 
     const handler = (e) => {
       e.stopPropagation();
       e.preventDefault();
       toggleDyad(dyadId);
     };
+    const keyHandler = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.stopPropagation();
+        e.preventDefault();
+        toggleDyad(dyadId);
+      }
+    };
     overlay.addEventListener('click', handler);
-    cleanups.push(() => overlay.removeEventListener('click', handler));
+    overlay.addEventListener('keydown', keyHandler);
+    cleanups.push(() => {
+      overlay.removeEventListener('click', handler);
+      overlay.removeEventListener('keydown', keyHandler);
+    });
 
     msgElem.appendChild(overlay);
   }

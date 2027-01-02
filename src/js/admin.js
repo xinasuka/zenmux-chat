@@ -85,7 +85,47 @@ const el = {
   editApikeyKey: document.getElementById('edit-apikey-key'),
   editApikeyRegenBtn: document.getElementById('edit-apikey-regen-btn'),
   editApikeyModalSubmit: document.getElementById('edit-apikey-modal-submit'),
+  confirmDialog: document.getElementById('admin-confirm-dialog'),
+  confirmMessage: document.getElementById('admin-confirm-message'),
 };
+
+function bindDialogLightDismiss(dialog) {
+  if (!dialog || dialog._zmLightDismissBound) return;
+  dialog._zmLightDismissBound = true;
+  if (typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype) return;
+  let pressedOutside = false;
+  const isOutside = (e) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  dialog.addEventListener('pointerdown', (e) => { pressedOutside = isOutside(e); });
+  dialog.addEventListener('pointerup', (e) => {
+    if (pressedOutside && isOutside(e) && dialog.open && typeof dialog.close === 'function') {
+      dialog.close();
+    }
+    pressedOutside = false;
+  });
+}
+
+function adminConfirm(message) {
+  const dlg = el.confirmDialog;
+  if (!dlg || typeof dlg.showModal !== 'function') {
+    return Promise.resolve(Boolean(window.confirm(message)));
+  }
+  if (el.confirmMessage) el.confirmMessage.textContent = message;
+  dlg.returnValue = '';
+  bindDialogLightDismiss(dlg);
+  return new Promise((resolve) => {
+    const onClose = () => {
+      dlg.removeEventListener('close', onClose);
+      const accepted = dlg.returnValue === 'confirm';
+      dlg.returnValue = '';
+      resolve(accepted);
+    };
+    dlg.addEventListener('close', onClose);
+    if (!dlg.open) dlg.showModal();
+  });
+}
 
 function toast(msg, type = 'info') {
   const t = document.createElement('div');
@@ -126,12 +166,21 @@ function openEditModal(token, name) {
   el.editUserOrigToken.value = token;
   el.editUserName.value = name || '';
   el.editUserToken.value = token;
-  el.editModal.classList.remove('hidden');
+  bindDialogLightDismiss(el.editModal);
+  if (typeof el.editModal.showModal === 'function') {
+    if (!el.editModal.open) el.editModal.showModal();
+  } else {
+    el.editModal.classList.remove('hidden');
+  }
   el.editUserName.focus();
 }
 
 function closeEditModal() {
-  el.editModal.classList.add('hidden');
+  if (typeof el.editModal.close === 'function' && el.editModal.open) {
+    el.editModal.close();
+  } else {
+    el.editModal.classList.add('hidden');
+  }
 }
 
 function generateRandomToken(len = 8) {
@@ -171,6 +220,7 @@ function switchTab(targetTab) {
     const active = btn.getAttribute('data-tab') === targetTab;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    btn.setAttribute('tabindex', active ? '0' : '-1');
   });
   if (el.tabUsers) el.tabUsers.classList.toggle('hidden', targetTab !== 'users');
   if (el.tabApikeys) el.tabApikeys.classList.toggle('hidden', targetTab !== 'apikeys');
@@ -186,12 +236,21 @@ function openEditApikeyModal(key, name) {
   el.editApikeyOrigKey.value = key;
   el.editApikeyName.value = name || '';
   el.editApikeyKey.value = key;
-  el.editApikeyModal.classList.remove('hidden');
+  bindDialogLightDismiss(el.editApikeyModal);
+  if (typeof el.editApikeyModal.showModal === 'function') {
+    if (!el.editApikeyModal.open) el.editApikeyModal.showModal();
+  } else {
+    el.editApikeyModal.classList.remove('hidden');
+  }
   el.editApikeyName.focus();
 }
 
 function closeEditApikeyModal() {
-  el.editApikeyModal.classList.add('hidden');
+  if (typeof el.editApikeyModal.close === 'function' && el.editApikeyModal.open) {
+    el.editApikeyModal.close();
+  } else {
+    el.editApikeyModal.classList.add('hidden');
+  }
 }
 
 // 加载并渲染用户列表
@@ -287,7 +346,7 @@ async function loadUsers() {
       btn.addEventListener('click', async () => {
         const token = btn.getAttribute('data-token');
         const name = btn.getAttribute('data-name');
-        if (!confirm(`确定彻底删除用户「${name}」(${token}) 吗？删除后该口令将立即失去所有访问权限。`)) return;
+        if (!(await adminConfirm(`确定彻底删除用户「${name}」(${token}) 吗？删除后该口令将立即失去所有访问权限。`))) return;
         btn.disabled = true;
         try {
           await adminFetch(`/api/admin/users?token=${encodeURIComponent(token)}`, {
@@ -410,7 +469,7 @@ async function loadApiKeys() {
       btn.addEventListener('click', async () => {
         const key = btn.getAttribute('data-key');
         const name = btn.getAttribute('data-name');
-        if (!confirm(`确定彻底删除 API 密钥「${name}」(${maskApiKey(key)}) 吗？删除后对应客户端将立即失去访问权限。`)) return;
+        if (!(await adminConfirm(`确定彻底删除 API 密钥「${name}」(${maskApiKey(key)}) 吗？删除后对应客户端将立即失去访问权限。`))) return;
         btn.disabled = true;
         try {
           await adminFetch(`/api/admin/apikeys?key=${encodeURIComponent(key)}`, {
@@ -525,21 +584,25 @@ el.copyNewTokenBtn.addEventListener('click', async () => {
 
 el.editModalClose.addEventListener('click', closeEditModal);
 el.editModalCancel.addEventListener('click', closeEditModal);
-el.editModal.addEventListener('click', (e) => {
-  if (e.target === el.editModal) closeEditModal();
-});
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !el.editModal.classList.contains('hidden')) {
-    closeEditModal();
-  }
-  if (e.key === 'Escape' && el.editApikeyModal && !el.editApikeyModal.classList.contains('hidden')) {
-    closeEditApikeyModal();
-  }
-});
+bindDialogLightDismiss(el.editModal);
 
-el.tabButtons.forEach((btn) => {
+const tabList = Array.from(el.tabButtons);
+tabList.forEach((btn, idx) => {
   btn.addEventListener('click', () => {
     switchTab(btn.getAttribute('data-tab'));
+  });
+  btn.addEventListener('keydown', (e) => {
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabList.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabList.length) % tabList.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = tabList.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      const target = tabList[nextIdx];
+      switchTab(target.getAttribute('data-tab'));
+      target.focus();
+    }
   });
 });
 
@@ -606,11 +669,7 @@ if (el.copyNewApikeyBtn) {
 
 if (el.editApikeyModalClose) el.editApikeyModalClose.addEventListener('click', closeEditApikeyModal);
 if (el.editApikeyModalCancel) el.editApikeyModalCancel.addEventListener('click', closeEditApikeyModal);
-if (el.editApikeyModal) {
-  el.editApikeyModal.addEventListener('click', (e) => {
-    if (e.target === el.editApikeyModal) closeEditApikeyModal();
-  });
-}
+bindDialogLightDismiss(el.editApikeyModal);
 if (el.editApikeyRegenBtn) {
   el.editApikeyRegenBtn.addEventListener('click', () => {
     el.editApikeyKey.value = generateRandomApiKey();

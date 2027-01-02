@@ -5,7 +5,7 @@ import { el, state, LS, uid, formatSize, getHostname, APP_VERSION, DEFAULT_ASR_M
 import { ZenMuxDB } from './db.js';
 import { initTheme, applyTheme, syncThemePillsUI } from './theme.js';
 import { MemoryStore, MAX_MEMORY_ITEMS } from './memory.js';
-import { toast, bubble, applyCompactionToThreadDom, openLightbox, closeLightbox, TitleExtractor, updateSidebarFooter, initParamPickers, syncParamPicker, closeAllParamPickers, initSettingsPickers, syncSettingsPicker, closeAllSettingsPickers, copyText, revokeThreadObjectUrls } from './ui.js';
+import { toast, bubble, applyCompactionToThreadDom, openLightbox, closeLightbox, bindDialogLightDismiss, confirmDialog, TitleExtractor, updateSidebarFooter, initParamPickers, syncParamPicker, closeAllParamPickers, initSettingsPickers, syncSettingsPicker, closeAllSettingsPickers, copyText, revokeThreadObjectUrls } from './ui.js';
 import { renderAttachmentsTray, processIncomingFiles } from './attachments.js';
 import { executeAssistantStream, executeImageGeneration, detachSessionDom, mountActiveSession, abortSession, abortAllSessions, flushActiveSessionsToDB } from './chat.js';
 import { reconcileCompactionAfterTruncation } from './compaction.js';
@@ -92,9 +92,12 @@ export function openSidebar() {
   if (isMobileScreen()) {
     if (el.sidebar) el.sidebar.classList.add('open');
     if (el.sidebarBackdrop) el.sidebarBackdrop.classList.add('active');
+    if (el.main) el.main.inert = true;
+    if (el.burger) el.burger.setAttribute('aria-expanded', 'true');
   } else {
     document.body.classList.remove('sidebar-collapsed');
     localStorage.setItem(LS_SIDEBAR_COLLAPSED, 'false');
+    if (el.sidebarToggle) el.sidebarToggle.setAttribute('aria-expanded', 'true');
   }
 }
 
@@ -108,14 +111,20 @@ function closeOpenConvActions(exceptRow = null) {
   });
 }
 
-export function closeSidebar() {
+export function closeSidebar({ restoreFocus = false } = {}) {
   closeOpenConvActions();
   if (isMobileScreen()) {
     if (el.sidebar) el.sidebar.classList.remove('open');
     if (el.sidebarBackdrop) el.sidebarBackdrop.classList.remove('active');
+    if (el.main) el.main.inert = false;
+    if (el.burger) {
+      el.burger.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) el.burger.focus();
+    }
   } else {
     document.body.classList.add('sidebar-collapsed');
     localStorage.setItem(LS_SIDEBAR_COLLAPSED, 'true');
+    if (el.sidebarToggle) el.sidebarToggle.setAttribute('aria-expanded', 'false');
   }
 }
 
@@ -129,6 +138,7 @@ export function toggleSidebar() {
   } else {
     const isCollapsed = document.body.classList.toggle('sidebar-collapsed');
     localStorage.setItem(LS_SIDEBAR_COLLAPSED, isCollapsed ? 'true' : 'false');
+    if (el.sidebarToggle) el.sidebarToggle.setAttribute('aria-expanded', String(!isCollapsed));
   }
 }
 
@@ -436,6 +446,18 @@ function createModelPickerItem(m, isImage = false) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       selectModel(m.id);
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      if (!el.modelPickerList) return;
+      const visibleItems = Array.from(el.modelPickerList.querySelectorAll('.model-picker-item'))
+        .filter((node) => node.style.display !== 'none' && (!node.closest('.model-group-section') || node.closest('.model-group-section').style.display !== 'none'));
+      const cur = visibleItems.indexOf(item);
+      if (!visibleItems.length || cur < 0) return;
+      const nextIdx = e.key === 'Home' ? 0
+        : e.key === 'End' ? visibleItems.length - 1
+          : e.key === 'ArrowDown' ? (cur + 1) % visibleItems.length
+            : (cur - 1 + visibleItems.length) % visibleItems.length;
+      visibleItems[nextIdx].focus();
     }
   });
 
@@ -776,7 +798,7 @@ export function renderPluginsModalList(filterQuery) {
         </div>
       </div>
       <label class="plugin-switch" title="${esc(switchTitle)}">
-        <input type="checkbox" data-plugin-id="${plugin.id}" ${isChecked ? 'checked' : ''} ${isDisabled ? 'disabled' : ''}>
+        <input type="checkbox" role="switch" aria-label="${esc(name)}" data-plugin-id="${plugin.id}" ${isChecked ? 'checked' : ''} ${isDisabled ? 'disabled' : ''}>
         <span class="plugin-switch-slider"></span>
       </label>
     `;
@@ -996,18 +1018,18 @@ export function renderSearchResults(rawQuery = '') {
 }
 
 function syncSearchViewportHeight() {
-  if (!el.searchModalBackdrop) return;
+  if (!el.searchModal) return;
   const vv = (typeof window !== 'undefined' && window.visualViewport) ? window.visualViewport : null;
   const vh = vv ? vv.height : (typeof window !== 'undefined' ? window.innerHeight : 0);
   if (vh > 0) {
-    el.searchModalBackdrop.style.setProperty('--search-vv-height', `${Math.round(vh)}px`);
+    el.searchModal.style.setProperty('--search-vv-height', `${Math.round(vh)}px`);
   }
 }
 
 export function openSearchModal() {
-  if (!el.searchModalBackdrop) return;
+  if (!el.searchModal) return;
   if (document.body.classList.contains('is-gated')) return;
-  if (el.settingsModalBackdrop && !el.settingsModalBackdrop.classList.contains('hide')) {
+  if (el.settingsModal && el.settingsModal.open) {
     closeSettingsModal();
   }
   if (isMobileScreen()) {
@@ -1015,7 +1037,20 @@ export function openSearchModal() {
   }
   convSearchIndex.sync(state.conversations);
   if (el.searchModalInput) el.searchModalInput.value = '';
-  el.searchModalBackdrop.classList.remove('hide');
+  bindDialogLightDismiss(el.searchModal, () => {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+    if (typeof window !== 'undefined' && window.visualViewport) {
+      window.visualViewport.removeEventListener('resize', syncSearchViewportHeight);
+    }
+    el.searchModal.style.removeProperty('--search-vv-height');
+    syncModalOpenState();
+  });
+  if (typeof el.searchModal.showModal === 'function') {
+    if (!el.searchModal.open) el.searchModal.showModal();
+  } else {
+    el.searchModal.setAttribute('open', '');
+  }
   syncModalOpenState();
   syncSearchViewportHeight();
   if (typeof window !== 'undefined' && window.visualViewport) {
@@ -1032,14 +1067,18 @@ export function openSearchModal() {
 }
 
 export function closeSearchModal() {
-  if (!el.searchModalBackdrop) return;
+  if (!el.searchModal) return;
   clearTimeout(searchDebounceTimer);
   searchDebounceTimer = null;
   if (typeof window !== 'undefined' && window.visualViewport) {
     window.visualViewport.removeEventListener('resize', syncSearchViewportHeight);
   }
-  el.searchModalBackdrop.style.removeProperty('--search-vv-height');
-  el.searchModalBackdrop.classList.add('hide');
+  el.searchModal.style.removeProperty('--search-vv-height');
+  if (typeof el.searchModal.close === 'function' && el.searchModal.open) {
+    el.searchModal.close();
+  } else {
+    el.searchModal.removeAttribute('open');
+  }
   syncModalOpenState();
 }
 
@@ -1057,7 +1096,7 @@ function scheduleSearchIndexWarmup() {
 }
 
 export function syncModalOpenState() {
-  const isOpen = !!document.querySelector('.modal-backdrop:not(.hide)');
+  const isOpen = typeof document !== 'undefined' && Boolean(document.querySelector('dialog[open]'));
   document.body.classList.toggle('has-modal-open', isOpen);
 }
 
@@ -1135,15 +1174,15 @@ export function renderMemoryManagerUI() {
 
     function renderViewMode() {
       row.innerHTML = `
-        <span class="memory-item-content" title="${state.lang === 'en' ? 'Click to edit directly' : '点击直接修改'}">${esc(item.content)}</span>
+        <span class="memory-item-content" role="button" tabindex="0" title="${state.lang === 'en' ? 'Click to edit directly' : '点击直接修改'}">${esc(item.content)}</span>
         <div class="memory-actions">
-          <button type="button" class="memory-edit-btn" title="${t('common.edit')}">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="memory-edit-btn" title="${t('common.edit')}" aria-label="${t('common.edit')}">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
               <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
             </svg>
           </button>
-          <button type="button" class="memory-del-btn" title="${t('common.delete')}">×</button>
+          <button type="button" class="memory-del-btn" title="${t('common.delete')}" aria-label="${t('common.delete')}">×</button>
         </div>
       `;
 
@@ -1151,7 +1190,15 @@ export function renderMemoryManagerUI() {
       const editBtn = row.querySelector('.memory-edit-btn');
       const delBtn = row.querySelector('.memory-del-btn');
 
-      if (contentSpan) contentSpan.addEventListener('click', renderEditMode);
+      if (contentSpan) {
+        contentSpan.addEventListener('click', renderEditMode);
+        contentSpan.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            renderEditMode();
+          }
+        });
+      }
       if (editBtn) editBtn.addEventListener('click', renderEditMode);
       if (delBtn) {
         delBtn.addEventListener('click', () => {
@@ -1318,13 +1365,29 @@ export function renderSettingsState() {
 
 export function openSettingsModal() {
   renderSettingsState();
-  if (el.settingsModalBackdrop) el.settingsModalBackdrop.classList.remove('hide');
+  if (el.settingsModal) {
+    bindDialogLightDismiss(el.settingsModal, () => {
+      closeAllSettingsPickers();
+      syncModalOpenState();
+    });
+    if (typeof el.settingsModal.showModal === 'function') {
+      if (!el.settingsModal.open) el.settingsModal.showModal();
+    } else {
+      el.settingsModal.setAttribute('open', '');
+    }
+  }
   syncModalOpenState();
 }
 
 export function closeSettingsModal() {
   closeAllSettingsPickers();
-  if (el.settingsModalBackdrop) el.settingsModalBackdrop.classList.add('hide');
+  if (el.settingsModal) {
+    if (typeof el.settingsModal.close === 'function' && el.settingsModal.open) {
+      el.settingsModal.close();
+    } else {
+      el.settingsModal.removeAttribute('open');
+    }
+  }
   syncModalOpenState();
 }
 
@@ -1421,6 +1484,9 @@ export function renderConvList(opts = {}) {
       + (streaming ? ' is-streaming' : '')
       + (unread ? ' has-unread' : '')
       + (c.pinned ? ' is-pinned' : '');
+    row.setAttribute('role', 'button');
+    row.setAttribute('tabindex', '0');
+    if (isActive) row.setAttribute('aria-current', 'page');
 
     let isEditing = false;
 
@@ -1473,14 +1539,18 @@ export function renderConvList(opts = {}) {
     });
 
     const editBtn = document.createElement('button');
+    editBtn.type = 'button';
     editBtn.className = 'conv-btn edit';
     editBtn.title = t('sidebar.rename');
-    editBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>';
+    editBtn.setAttribute('aria-label', t('sidebar.rename'));
+    editBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>';
 
     const delBtn = document.createElement('button');
+    delBtn.type = 'button';
     delBtn.className = 'conv-btn del';
     delBtn.title = t('sidebar.deleteTooltip');
-    delBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
+    delBtn.setAttribute('aria-label', t('sidebar.deleteTooltip'));
+    delBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>';
 
     function startEdit() {
       if (isEditing) return;
@@ -1555,13 +1625,18 @@ export function renderConvList(opts = {}) {
     editBtn.addEventListener('click', (e) => { e.stopPropagation(); closeOpenConvActions(); startEdit(); });
     txt.addEventListener('dblclick', (e) => { e.stopPropagation(); startEdit(); });
 
-    delBtn.addEventListener('click', (e) => {
+    delBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
       closeOpenConvActions();
       const titleToDel = c.title || t('sidebar.newChatTitle') || '此对话';
       const streaming = isConvBusy(c.id);
       const confirmKey = streaming ? 'sidebar.deleteStreamingConfirm' : 'sidebar.deleteConfirm';
-      if (!window.confirm(t(confirmKey, { title: titleToDel }))) return;
+      const accepted = await confirmDialog({
+        title: t('sidebar.deleteTooltip'),
+        message: t(confirmKey, { title: titleToDel }),
+        danger: true,
+      });
+      if (!accepted) return;
       if (streaming) {
         abortSession(c.id, { markDeleted: true });
       }
@@ -1606,7 +1681,7 @@ export function renderConvList(opts = {}) {
     row.appendChild(moreBtn);
     row.appendChild(actions);
 
-    row.addEventListener('click', () => {
+    const activateConv = () => {
       if (isEditing) return;
       if (row.classList.contains('actions-open')) {
         closeOpenConvActions();
@@ -1620,6 +1695,15 @@ export function renderConvList(opts = {}) {
         switchConversation(c);
       }
       if (isMobileScreen()) closeSidebar();
+    };
+    row.addEventListener('click', activateConv);
+    row.addEventListener('keydown', (e) => {
+      if (isEditing) return;
+      if (e.target !== row) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        activateConv();
+      }
     });
     return row;
   }
@@ -2234,6 +2318,13 @@ function initEventListeners() {
       if (e.key === 'Escape') {
         closeModelPicker();
         if (el.modelPickerBtn) el.modelPickerBtn.focus();
+      } else if (e.key === 'ArrowDown' && el.modelPickerList) {
+        const firstVisible = Array.from(el.modelPickerList.querySelectorAll('.model-picker-item'))
+          .find((node) => node.style.display !== 'none' && (!node.closest('.model-group-section') || node.closest('.model-group-section').style.display !== 'none'));
+        if (firstVisible) {
+          e.preventDefault();
+          firstVisible.focus();
+        }
       }
     });
   }
@@ -2326,11 +2417,6 @@ function initEventListeners() {
   }
   if (el.searchModalClose) {
     el.searchModalClose.addEventListener('click', closeSearchModal);
-  }
-  if (el.searchModalBackdrop) {
-    el.searchModalBackdrop.addEventListener('click', (e) => {
-      if (e.target === el.searchModalBackdrop) closeSearchModal();
-    });
   }
   if (el.searchModalClear) {
     el.searchModalClear.addEventListener('click', () => {
@@ -2444,14 +2530,17 @@ function initEventListeners() {
   // Settings Modal triggers & actions
   if (el.settingsBtn) el.settingsBtn.addEventListener('click', openSettingsModal);
   if (el.settingsClose) el.settingsClose.addEventListener('click', closeSettingsModal);
-  if (el.settingsModalBackdrop) {
-    el.settingsModalBackdrop.addEventListener('click', (e) => {
-      if (e.target === el.settingsModalBackdrop) closeSettingsModal();
-    });
-  }
   if (el.settingsSaveBtn) el.settingsSaveBtn.addEventListener('click', saveSettings);
   if (el.settingsClearBtn) {
-    el.settingsClearBtn.addEventListener('click', () => {
+    el.settingsClearBtn.addEventListener('click', async () => {
+      if (el.settingsInstructions && el.settingsInstructions.value.trim()) {
+        const accepted = await confirmDialog({
+          title: t('settings.clearInstructions'),
+          message: t('settings.clearInstructionsConfirm'),
+          danger: true,
+        });
+        if (!accepted) return;
+      }
       if (el.settingsInstructions) {
         el.settingsInstructions.value = '';
         updateSettingsCharCount();
@@ -2537,10 +2626,15 @@ function initEventListeners() {
   }
 
   if (el.settingsMemoryClearBtn) {
-    el.settingsMemoryClearBtn.addEventListener('click', () => {
+    el.settingsMemoryClearBtn.addEventListener('click', async () => {
       const count = MemoryStore.getAll().length;
       if (count === 0) return;
-      if (confirm(t('settings.memoryClearConfirm', { count }))) {
+      const accepted = await confirmDialog({
+        title: t('common.confirm'),
+        message: t('settings.memoryClearConfirm', { count }),
+        danger: true,
+      });
+      if (accepted) {
         MemoryStore.clear();
         renderMemoryManagerUI();
         toast(t('settings.memoryCleared'), 'info');
@@ -2601,7 +2695,7 @@ function initEventListeners() {
     }
     syncModelCapabilities();
     syncSettingsTtsVoiceOptions(state.ttsModel || 'browser', state.ttsVoice);
-    if (el.searchModalBackdrop && !el.searchModalBackdrop.classList.contains('hide')) {
+    if (el.searchModal && el.searchModal.open) {
       renderSearchResults(el.searchModalInput ? el.searchModalInput.value : '');
     }
   });
@@ -2614,10 +2708,25 @@ function initEventListeners() {
     });
   }
   window.addEventListener('keydown', (e) => {
+    const isMod = e.metaKey || e.ctrlKey;
+    const isGated = document.body.classList.contains('is-gated');
+    if (isMod && !isGated && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault();
+      if (el.searchModal && el.searchModal.open) closeSearchModal();
+      else openSearchModal();
+      return;
+    }
+    if (isMod && !isGated && !e.altKey && e.shiftKey && (e.key === 'o' || e.key === 'O')) {
+      e.preventDefault();
+      createNewConversation();
+      if (isMobileScreen()) closeSidebar();
+      return;
+    }
     if (e.key === 'Escape') {
-      if (el.lightbox && !el.lightbox.classList.contains('hide')) closeLightbox();
-      else if (el.searchModalBackdrop && !el.searchModalBackdrop.classList.contains('hide')) closeSearchModal();
-      else if (el.settingsModalBackdrop && !el.settingsModalBackdrop.classList.contains('hide')) closeSettingsModal();
+      if (el.lightbox && el.lightbox.open) closeLightbox();
+      else if (el.searchModal && el.searchModal.open) closeSearchModal();
+      else if (el.settingsModal && el.settingsModal.open) closeSettingsModal();
+      else if (isMobileScreen() && el.sidebar && el.sidebar.classList.contains('open')) closeSidebar({ restoreFocus: true });
       else if (state.activeView === 'plugins') {
         closePluginsPage();
       }

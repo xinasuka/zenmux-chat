@@ -73,17 +73,17 @@
     <div id="dashboard-view" class="dashboard-grid hidden">
 
       <!-- 双页签切换栏 -->
-      <div class="admin-tabs" role="tablist">
-        <button type="button" class="admin-tab active" data-tab="users" role="tab" aria-selected="true">
+      <div class="admin-tabs" role="tablist" aria-label="管理控制台页签">
+        <button type="button" id="tab-btn-users" class="admin-tab active" data-tab="users" role="tab" aria-selected="true" aria-controls="tab-users" tabindex="0">
           网页访问口令
         </button>
-        <button type="button" class="admin-tab" data-tab="apikeys" role="tab" aria-selected="false">
+        <button type="button" id="tab-btn-apikeys" class="admin-tab" data-tab="apikeys" role="tab" aria-selected="false" aria-controls="tab-apikeys" tabindex="-1">
           API 密钥 (OpenAI)
         </button>
       </div>
 
       <!-- 页签 1：网页访问口令 -->
-      <div id="tab-users" class="tab-panel">
+      <div id="tab-users" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-users">
 
       <!-- 卡片：新建用户 -->
       <section class="panel-card">
@@ -154,7 +154,7 @@
       </div>
 
       <!-- 页签 2：外部 OpenAI API 密钥 -->
-      <div id="tab-apikeys" class="tab-panel hidden">
+      <div id="tab-apikeys" class="tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-apikeys">
 
         <!-- 端点接入说明 -->
         <section class="panel-card endpoint-banner">
@@ -256,12 +256,12 @@
   </main>
 
   <!-- 编辑用户与口令模态弹窗 -->
-  <div id="edit-modal" class="modal-overlay hidden">
+  <dialog id="edit-modal" class="modal-overlay" closedby="any" aria-labelledby="edit-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 class="modal-title">编辑用户与访问口令</h3>
-        <button type="button" id="edit-modal-close" class="modal-close-btn" title="关闭">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <h3 id="edit-modal-title" class="modal-title">编辑用户与访问口令</h3>
+        <button type="button" id="edit-modal-close" class="modal-close-btn" title="关闭" aria-label="关闭">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
@@ -278,10 +278,10 @@
         <div class="form-group">
           <label class="form-label" for="edit-user-token">访问口令 (Token)</label>
           <div class="input-with-action">
-            <input type="text" id="edit-user-token" class="form-input" required minlength="3" maxlength="64" style="font-family: var(--font-mono); letter-spacing: 1px;" autocomplete="off" spellcheck="false">
+            <input type="text" id="edit-user-token" class="form-input" required minlength="3" maxlength="64" pattern="[A-Za-z0-9_\-]{3,64}" aria-describedby="edit-user-token-hint" style="font-family: var(--font-mono); letter-spacing: 1px;" autocomplete="off" spellcheck="false">
             <button type="button" id="edit-user-regen-btn" class="btn-secondary" style="white-space: nowrap;">随机生成</button>
           </div>
-          <div class="form-hint">支持 3~64 位字符（仅限字母、数字、下划线及连字符）。修改口令将迁移 KV 记录并立即使旧口令失效。</div>
+          <div id="edit-user-token-hint" class="form-hint">支持 3~64 位字符（仅限字母、数字、下划线及连字符）。修改口令将迁移 KV 记录并立即使旧口令失效。</div>
         </div>
 
         <div class="modal-footer">
@@ -290,15 +290,15 @@
         </div>
       </form>
     </div>
-  </div>
+  </dialog>
 
   <!-- 编辑 API 密钥模态弹窗 -->
-  <div id="edit-apikey-modal" class="modal-overlay hidden">
+  <dialog id="edit-apikey-modal" class="modal-overlay" closedby="any" aria-labelledby="edit-apikey-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 class="modal-title">编辑 API 密钥</h3>
-        <button type="button" id="edit-apikey-modal-close" class="modal-close-btn" title="关闭">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <h3 id="edit-apikey-modal-title" class="modal-title">编辑 API 密钥</h3>
+        <button type="button" id="edit-apikey-modal-close" class="modal-close-btn" title="关闭" aria-label="关闭">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
           </svg>
@@ -315,10 +315,10 @@
         <div class="form-group">
           <label class="form-label" for="edit-apikey-key">API 密钥 (Key)</label>
           <div class="input-with-action">
-            <input type="text" id="edit-apikey-key" class="form-input" required minlength="22" maxlength="102" style="font-family: var(--font-mono); font-size: 12px;" autocomplete="off" spellcheck="false">
+            <input type="text" id="edit-apikey-key" class="form-input" required minlength="22" maxlength="102" pattern="zm_sk_[A-Za-z0-9_\-]{16,96}" aria-describedby="edit-apikey-key-hint" style="font-family: var(--font-mono); font-size: 12px;" autocomplete="off" spellcheck="false">
             <button type="button" id="edit-apikey-regen-btn" class="btn-secondary" style="white-space: nowrap;">随机生成</button>
           </div>
-          <div class="form-hint">必须以 zm_sk_ 开头并包含 16~96 位字母、数字、下划线或连字符。修改后旧密钥将立即失效。</div>
+          <div id="edit-apikey-key-hint" class="form-hint">必须以 zm_sk_ 开头并包含 16~96 位字母、数字、下划线或连字符。修改后旧密钥将立即失效。</div>
         </div>
 
         <div class="modal-footer">
@@ -327,9 +327,24 @@
         </div>
       </form>
     </div>
-  </div>
+  </dialog>
 
-  <div id="toast-container" class="toast-container"></div>
+  <dialog id="admin-confirm-dialog" class="modal-overlay" closedby="any" aria-labelledby="admin-confirm-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="admin-confirm-title" class="modal-title">确认操作</h3>
+      </div>
+      <form method="dialog">
+        <p id="admin-confirm-message" class="form-hint" style="font-size: 13.5px; margin-bottom: 18px;"></p>
+        <div class="modal-footer">
+          <button type="submit" value="cancel" class="btn-secondary" autofocus>取消</button>
+          <button type="submit" value="confirm" class="btn-primary" style="width: auto; background: var(--danger);">确认删除</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
 
   <script type="module" src="js/admin.js"></script>
 </body>

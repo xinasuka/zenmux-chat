@@ -9,15 +9,55 @@ import { findCompactionWatermarkIndex } from './compaction.js';
 import { t } from './i18n.js';
 
 let toastTimer = null;
-export function toast(msg, type) {
-  if (!el.toast) return;
-  el.toast.textContent = msg;
-  el.toast.className = (type === 'error' ? 'error' : 'info');
-  el.toast.style.display = 'block';
+let toastHoverPaused = false;
+let toastBound = false;
+
+function scheduleToastHide(delayMs = 4000) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
-    if (el.toast) el.toast.style.display = 'none';
-  }, 4000);
+    if (toastHoverPaused) return;
+    if (!el.toast) return;
+    if (typeof el.toast.hidePopover === 'function' && el.toast.getAttribute('popover') === 'manual') {
+      try {
+        if (el.toast.matches(':popover-open')) el.toast.hidePopover();
+      } catch (_) {}
+    } else {
+      el.toast.classList.remove('is-open');
+      el.toast.style.display = 'none';
+    }
+  }, delayMs);
+}
+
+export function toast(msg, type) {
+  if (!el.toast) return;
+  if (!toastBound) {
+    toastBound = true;
+    const pause = () => { toastHoverPaused = true; clearTimeout(toastTimer); };
+    const resume = () => { toastHoverPaused = false; scheduleToastHide(2000); };
+    el.toast.addEventListener('pointerenter', pause);
+    el.toast.addEventListener('pointerleave', resume);
+    el.toast.addEventListener('focusin', pause);
+    el.toast.addEventListener('focusout', resume);
+  }
+  const normalized = type === 'error' ? 'error' : (type === 'success' ? 'success' : 'info');
+  el.toast.classList.remove('info', 'success', 'error');
+  el.toast.classList.add(normalized);
+  el.toast.setAttribute('role', normalized === 'error' ? 'alert' : 'status');
+  el.toast.setAttribute('aria-live', normalized === 'error' ? 'assertive' : 'polite');
+  el.toast.textContent = msg;
+
+  if (typeof el.toast.showPopover === 'function' && el.toast.getAttribute('popover') === 'manual') {
+    try {
+      if (!el.toast.matches(':popover-open')) el.toast.showPopover();
+    } catch (_) {
+      el.toast.classList.add('is-open');
+      el.toast.style.display = 'block';
+    }
+  } else {
+    el.toast.classList.add('is-open');
+    el.toast.style.display = 'block';
+  }
+  scheduleToastHide(normalized === 'error' ? 5000 : 4000);
 }
 
 const activeThreadObjectUrls = new Set();
@@ -78,16 +118,81 @@ export function fallbackCopy(text) {
   }
 }
 
+export function bindDialogLightDismiss(dialog, onClose) {
+  if (!dialog) return;
+  if (!dialog._zmLightDismissBound) {
+    dialog._zmLightDismissBound = true;
+    const hasNativeClosedBy = typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype;
+    if (!hasNativeClosedBy) {
+      let pressedOutside = false;
+      const isOutside = (e) => {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      dialog.addEventListener('pointerdown', (e) => { pressedOutside = isOutside(e); });
+      dialog.addEventListener('pointerup', (e) => {
+        if (pressedOutside && isOutside(e) && dialog.open) {
+          if (typeof dialog.close === 'function') dialog.close();
+        }
+        pressedOutside = false;
+      });
+    }
+    if (typeof onClose === 'function') {
+      dialog.addEventListener('close', onClose);
+    }
+  }
+}
+
+export function confirmDialog({ title, message, confirmText, cancelText, danger = false } = {}) {
+  const dlg = el.confirmDialog;
+  if (!dlg || typeof dlg.showModal !== 'function') {
+    const ok = typeof window !== 'undefined' && typeof window.confirm === 'function'
+      ? window.confirm(message || title || '')
+      : false;
+    return Promise.resolve(Boolean(ok));
+  }
+  if (el.confirmDialogTitle) el.confirmDialogTitle.textContent = title || t('common.confirm');
+  if (el.confirmDialogMessage) el.confirmDialogMessage.textContent = message || '';
+  if (el.confirmDialogCancel) el.confirmDialogCancel.textContent = cancelText || t('common.cancel');
+  if (el.confirmDialogConfirm) {
+    el.confirmDialogConfirm.textContent = confirmText || t('common.confirm');
+    el.confirmDialogConfirm.className = danger ? 'btn-danger' : 'btn-primary';
+  }
+  dlg.returnValue = '';
+  bindDialogLightDismiss(dlg);
+
+  return new Promise((resolve) => {
+    const onClose = () => {
+      dlg.removeEventListener('close', onClose);
+      const accepted = dlg.returnValue === 'confirm';
+      dlg.returnValue = '';
+      resolve(accepted);
+    };
+    dlg.addEventListener('close', onClose);
+    if (!dlg.open) dlg.showModal();
+  });
+}
+
 export function openLightbox(src) {
   if (!src || !el.lightbox || !el.lightboxImg) return;
   el.lightboxImg.src = src;
+  bindDialogLightDismiss(el.lightbox, () => {
+    if (el.lightboxImg) el.lightboxImg.src = '';
+    el.lightbox.classList.add('hide');
+  });
   el.lightbox.classList.remove('hide');
+  if (typeof el.lightbox.showModal === 'function' && !el.lightbox.open) {
+    el.lightbox.showModal();
+  }
 }
 
 export function closeLightbox() {
-  if (!el.lightbox || !el.lightboxImg) return;
+  if (!el.lightbox) return;
+  if (typeof el.lightbox.close === 'function' && el.lightbox.open) {
+    el.lightbox.close();
+  }
   el.lightbox.classList.add('hide');
-  el.lightboxImg.src = '';
+  if (el.lightboxImg) el.lightboxImg.src = '';
 }
 
 const activeTitleRequests = new Set();
@@ -1428,6 +1533,8 @@ export function initParamPickers() {
 
     // Visually conceal native select while maintaining complete accessibility and form value state
     sel.classList.add('param-select-hidden');
+    sel.setAttribute('tabindex', '-1');
+    sel.setAttribute('aria-hidden', 'true');
 
     const wrap = document.createElement('div');
     wrap.className = 'param-picker-wrap' + (sel.id === 'effort' ? ' align-right' : '');
@@ -1436,8 +1543,9 @@ export function initParamPickers() {
     const btn = document.createElement('button');
     btn.className = 'param-picker-btn';
     btn.type = 'button';
-    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-haspopup', sel.id === 'effort' ? 'dialog' : 'listbox');
     btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', `param-picker-panel-${sel.id}`);
     btn.title = sel.title || '';
 
     if (sel.id === 'effort') {
@@ -1478,6 +1586,7 @@ export function initParamPickers() {
     }
 
     const panel = document.createElement('div');
+    panel.id = `param-picker-panel-${sel.id}`;
     panel.className = 'param-picker-panel' + (sel.id === 'effort' ? ' effort-slider-panel' : '');
     panel.setAttribute('role', sel.id === 'effort' ? 'dialog' : 'listbox');
     if (sel.id === 'effort') {
@@ -1726,6 +1835,22 @@ export function initParamPickers() {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             item.click();
+          } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+            e.preventDefault();
+            const items = Array.from(panel.querySelectorAll('.param-picker-item'));
+            const cur = items.indexOf(item);
+            if (!items.length || cur < 0) return;
+            const nextIdx = e.key === 'Home' ? 0
+              : e.key === 'End' ? items.length - 1
+                : e.key === 'ArrowDown' ? (cur + 1) % items.length
+                  : (cur - 1 + items.length) % items.length;
+            items[nextIdx].focus();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            wrap.classList.remove('open');
+            btn.setAttribute('aria-expanded', 'false');
+            btn.focus();
           }
         });
 
@@ -1807,13 +1932,20 @@ export function closeAllSettingsPickers() {
     const b = w.querySelector('.settings-picker-btn');
     if (b) b.setAttribute('aria-expanded', 'false');
   });
-  document.querySelectorAll('.settings-picker-panel.open').forEach((p) => {
-    p.classList.remove('open');
-    p.classList.remove('dropup');
-    if (window.innerWidth > 768) {
-      p.style.display = '';
-      p.style.visibility = '';
-      p.style.opacity = '';
+  document.querySelectorAll('.settings-picker-panel').forEach((p) => {
+    if (typeof p.hidePopover === 'function' && p.hasAttribute('popover')) {
+      try {
+        if (p.matches(':popover-open')) p.hidePopover();
+      } catch (_) {}
+    }
+    if (p.classList.contains('open')) {
+      p.classList.remove('open');
+      p.classList.remove('dropup');
+      if (window.innerWidth > 768) {
+        p.style.display = '';
+        p.style.visibility = '';
+        p.style.opacity = '';
+      }
     }
   });
   document.querySelectorAll('.settings-picker-backdrop.open').forEach((bd) => {
@@ -1841,6 +1973,8 @@ export function initSettingsPickers() {
 
     // Visually conceal native select while maintaining complete accessibility and form value state
     sel.classList.add('param-select-hidden');
+    sel.setAttribute('tabindex', '-1');
+    sel.setAttribute('aria-hidden', 'true');
 
     const isSubselect = sel.classList.contains('settings-subselect');
     const wrap = document.createElement('div');
@@ -1928,11 +2062,30 @@ export function initSettingsPickers() {
     panel.appendChild(sheetHeader);
     panel.appendChild(listContainer);
 
+    const supportsPopover = typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype;
+    if (supportsPopover) {
+      panel.setAttribute('popover', 'auto');
+      btn.style.setProperty('anchor-name', `--sp-${sel.id}`);
+      panel.style.setProperty('position-anchor', `--sp-${sel.id}`);
+      panel.addEventListener('toggle', (ev) => {
+        const opened = ev.newState === 'open';
+        wrap.classList.toggle('open', opened);
+        panel.classList.toggle('open', opened);
+        btn.setAttribute('aria-expanded', String(opened));
+      });
+    }
+
     wrap.appendChild(btn);
 
-    // Teleport panel & backdrop directly to body to avoid parent modal clipping, scroll constraints, or CSS transform stacking traps
-    document.body.appendChild(backdrop);
-    document.body.appendChild(panel);
+    if (supportsPopover) {
+      // Keep popover inside its modal <dialog> subtree so showModal() never marks it inert;
+      // Top Layer escapes modal overflow clipping and lets Esc close only the picker.
+      wrap.appendChild(panel);
+    } else {
+      // Legacy fallback: teleport panel & backdrop to body to escape modal overflow clipping
+      document.body.appendChild(backdrop);
+      document.body.appendChild(panel);
+    }
 
     if (sel.parentNode) {
       sel.parentNode.insertBefore(wrap, sel.nextSibling);
@@ -2078,12 +2231,43 @@ export function initSettingsPickers() {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (btn.disabled) return;
-      const isOpen = panel.classList.contains('open');
+      const isOpen = supportsPopover ? panel.matches(':popover-open') : panel.classList.contains('open');
 
       closeAllSettingsPickers();
       closeAllParamPickers();
 
       if (!isOpen) {
+        if (supportsPopover && typeof panel.showPopover === 'function') {
+          try {
+            panel.showPopover();
+          } catch (_) {
+            panel.classList.add('open');
+          }
+          const hasAnchorPos = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('position-area', 'block-end');
+          if (window.innerWidth > 768 && !hasAnchorPos) {
+            lastModalScrollTop = modalBody ? modalBody.scrollTop : 0;
+            const rect = btn.getBoundingClientRect();
+            const targetWidth = Math.round(Math.max(rect.width, 260));
+            const maxLeft = Math.max(12, window.innerWidth - targetWidth - 16);
+            const leftPos = Math.max(12, Math.min(Math.round(rect.left), maxLeft));
+            panel.style.position = 'fixed';
+            panel.style.left = `${leftPos}px`;
+            panel.style.right = 'auto';
+            panel.style.width = `${targetWidth}px`;
+            const spaceBelow = window.innerHeight - rect.bottom;
+            if (spaceBelow < 260 && rect.top > 260) {
+              panel.style.top = 'auto';
+              panel.style.bottom = `${Math.round(window.innerHeight - rect.top + 4)}px`;
+              panel.classList.add('dropup');
+            } else {
+              panel.style.bottom = 'auto';
+              panel.style.top = `${Math.round(rect.bottom + 4)}px`;
+              panel.classList.remove('dropup');
+            }
+          }
+          return;
+        }
+
         wrap.classList.add('open');
         panel.classList.add('open');
         btn.setAttribute('aria-expanded', 'true');
@@ -2134,8 +2318,8 @@ export function initSettingsPickers() {
 
     if (typeof MutationObserver !== 'undefined') {
       const observer = new MutationObserver(() => {
+        // renderOptions() already invokes syncUI() at the end; strictly one-way (never mutate sel)
         renderOptions();
-        syncUI();
       });
       observer.observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
     }
@@ -2143,7 +2327,6 @@ export function initSettingsPickers() {
     renderOptions();
     sel._syncSettingsPicker = () => {
       renderOptions();
-      syncUI();
     };
   });
 

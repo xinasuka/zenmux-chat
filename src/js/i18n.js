@@ -10,6 +10,7 @@ export const TRANSLATIONS = {
     common: {
       save: '保存',
       cancel: '取消',
+      confirm: '确认',
       close: '关闭',
       copy: '复制',
       copied: '已复制到剪贴板',
@@ -163,6 +164,10 @@ export const TRANSLATIONS = {
     },
     chat: {
       emptyWithModel: '开始一段对话，支持拖拽代码文件、数据表格与图片分析',
+      scrollToBottom: '回到底部',
+      copyCode: '复制代码',
+      codeCopied: '已复制',
+      retryBtn: '重试',
       emptyNoModel: '请先在上方选择模型',
       thinkingProcess: '思考过程',
       thinkingLive: '正在思考…',
@@ -365,6 +370,8 @@ export const TRANSLATIONS = {
       versionCheckFail: '检查更新失败，请稍后重试',
 
       resetSettings: '清空设定',
+      clearInstructions: '清空指令',
+      clearInstructionsConfirm: '确定要清空自定义指令吗？',
       saveSettings: '保存',
       settingsSaved: '偏好设置已保存并应用',
     },
@@ -495,6 +502,7 @@ export const TRANSLATIONS = {
     common: {
       save: 'Save',
       cancel: 'Cancel',
+      confirm: 'Confirm',
       close: 'Close',
       copy: 'Copy',
       copied: 'Copied to clipboard',
@@ -648,6 +656,10 @@ export const TRANSLATIONS = {
     },
     chat: {
       emptyWithModel: 'Start a conversation. Drag and drop code, spreadsheets, or images to analyze',
+      scrollToBottom: 'Scroll to bottom',
+      copyCode: 'Copy code',
+      codeCopied: 'Copied',
+      retryBtn: 'Retry',
       emptyNoModel: 'Please select a model above first',
       thinkingProcess: 'Thinking Process',
       thinkingLive: 'Thinking...',
@@ -850,6 +862,8 @@ export const TRANSLATIONS = {
       versionCheckFail: 'Failed to check for updates, please try again later',
 
       resetSettings: 'Reset All',
+      clearInstructions: 'Clear Instructions',
+      clearInstructionsConfirm: 'Clear your custom instructions?',
       saveSettings: 'Save',
       settingsSaved: 'Preferences saved and applied',
     },

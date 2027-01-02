@@ -49,7 +49,6 @@ export const el = {
   convList: $('conv-list'),
   sidebarFooterText: $('sidebar-footer-text'),
 
-  searchModalBackdrop: $('search-modal-backdrop'),
   searchModal: $('search-modal'),
   searchModalInput: $('search-modal-input'),
   searchModalClear: $('search-modal-clear'),
@@ -82,6 +81,7 @@ export const el = {
 
   thread: $('thread'),
   threadInner: $('thread-inner'),
+  scrollToBottomBtn: $('scroll-to-bottom-btn'),
 
   input: $('input'),
   send: $('send'),
@@ -113,7 +113,6 @@ export const el = {
   pluginsDisableAll: $('plugins-disable-all'),
 
   settingsModal: $('settings-modal'),
-  settingsModalBackdrop: $('settings-modal-backdrop'),
   settingsClose: $('settings-close'),
   settingsInstructions: $('settings-instructions'),
   settingsInstructionsToggle: $('settings-instructions-toggle'),
@@ -144,6 +143,12 @@ export const el = {
   lightbox: $('lightbox'),
   lightboxImg: $('lightbox-img'),
   lightboxClose: $('lightbox-close'),
+
+  confirmDialog: $('confirm-dialog'),
+  confirmDialogTitle: $('confirm-dialog-title'),
+  confirmDialogMessage: $('confirm-dialog-message'),
+  confirmDialogCancel: $('confirm-dialog-cancel'),
+  confirmDialogConfirm: $('confirm-dialog-confirm'),
 
   gate: $('gate'),
   gateInput: $('gate-input'),
