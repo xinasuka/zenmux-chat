@@ -151,16 +151,28 @@ export async function transcribeAudio(base64Audio, model = DEFAULT_ASR_MODEL, to
       throw makeAbortError();
     }
 
-    const attemptController = new AbortController();
+    const hasModernSignal = typeof AbortSignal !== 'undefined'
+      && typeof AbortSignal.timeout === 'function'
+      && typeof AbortSignal.any === 'function';
+    let fetchSignal;
+    let attemptController = null;
+    let timeoutId = null;
     let timedOut = false;
-    const timeoutId = setTimeout(() => {
-      timedOut = true;
-      attemptController.abort();
-    }, timeoutMs);
+    const onCallerAbort = () => attemptController && attemptController.abort();
 
-    const onCallerAbort = () => attemptController.abort();
-    if (callerSignal && typeof callerSignal.addEventListener === 'function') {
-      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    if (hasModernSignal) {
+      const timeoutSig = AbortSignal.timeout(timeoutMs);
+      fetchSignal = callerSignal ? AbortSignal.any([callerSignal, timeoutSig]) : timeoutSig;
+    } else {
+      attemptController = new AbortController();
+      timeoutId = setTimeout(() => {
+        timedOut = true;
+        attemptController.abort();
+      }, timeoutMs);
+      if (callerSignal && typeof callerSignal.addEventListener === 'function') {
+        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+      }
+      fetchSignal = attemptController.signal;
     }
 
     try {
@@ -168,7 +180,7 @@ export async function transcribeAudio(base64Audio, model = DEFAULT_ASR_MODEL, to
         method: 'POST',
         headers,
         body,
-        signal: attemptController.signal
+        signal: fetchSignal
       });
 
       if (!response.ok) {

@@ -10,8 +10,8 @@ import {
   requestContextCompaction,
   estimateTextTokens,
 } from './compaction.js';
-import { renderMd, renderParts } from './markdown.js';
-import { appendBubble, createActivityTraceElement, updateActivityTraceElement, createArtifactsElement, createActionsToolbar, createImageCard, TitleExtractor, toast, updateSidebarFooter } from './ui.js';
+import { renderMd } from './markdown.js';
+import { appendBubble, createActivityTraceElement, updateActivityTraceElement, createArtifactsElement, createActionsToolbar, createImageCard, TitleExtractor, toast, updateSidebarFooter, registerThreadObjectUrl } from './ui.js';
 import { t } from './i18n.js';
 
 const NETWORK_ERR_RE = /failed to fetch|load failed|networkerror|network error|err_incomplete_chunked_encoding|err_http2_protocol_error/i;
@@ -796,6 +796,7 @@ export async function executeAssistantStream(userMsg, options = {}) {
             pluginResult = await plugin.execute(fnArgs, config.token, {
               searchDepth: config.searchDepth,
               convId: c.id,
+              signal: session.controller ? session.controller.signal : undefined,
               pendingSandboxInputs: !session.sandboxInputsMounted ? (options.sandboxInputFiles || []) : [],
               markSandboxInputsMounted: () => { session.sandboxInputsMounted = true; },
             });
@@ -1234,7 +1235,7 @@ export async function executeImageGeneration(userMsg, options = {}) {
         bytes[i] = binaryString.charCodeAt(i);
       }
       blob = new Blob([bytes], { type: 'image/png' });
-      src = URL.createObjectURL(blob);
+      src = registerThreadObjectUrl(URL.createObjectURL(blob));
     } else {
       src = item.url;
     }

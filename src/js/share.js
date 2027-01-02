@@ -2,7 +2,7 @@
 // Session Save & Share Engine: Compiles conversations into hermetic standalone HTML snapshots,
 // transcodes binary media to Base64 data URIs, and publishes snapshots via here.now edge gateway.
 
-import { state, el, esc, formatSize, getHostname } from './state.js';
+import { state, el, esc, formatSize, getHostname, isSafeUrl } from './state.js';
 import { renderMd } from './markdown.js';
 import { t } from './i18n.js';
 import { ZenMuxDB } from './db.js';
@@ -191,7 +191,7 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
     messages: snapshotMessages.length > 0 ? snapshotMessages : (conversation && conversation.messages ? conversation.messages : []),
   };
 
-  const safeJsonIsland = JSON.stringify(conversationPayload).replace(/<\/script>/gi, '<\\/script>');
+  const safeJsonIsland = JSON.stringify(conversationPayload).replace(/</g, '\\u003c');
 
   // Asynchronously resolve all images in user and assistant messages to Base64
   const resolvedDyads = await Promise.all(
@@ -225,7 +225,11 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
     if (d.userImages && d.userImages.length) {
       userImgsHtml = `
         <div class="msg-images">
-          ${d.userImages.map((img) => `<div class="img-thumb" onclick="openLightbox('${esc(img.dataUrl)}')"><img src="${esc(img.dataUrl)}" alt="${esc(img.name || 'Image')}" loading="lazy"></div>`).join('')}
+          ${d.userImages.map((img) => {
+            const safeImgSrc = isSafeUrl(img.dataUrl, { allowDataImage: true }) ? img.dataUrl : '';
+            if (!safeImgSrc) return '';
+            return `<button type="button" class="img-thumb" data-lightbox-src="${esc(safeImgSrc)}" aria-label="${esc(img.name || 'Image')}"><img src="${esc(safeImgSrc)}" alt="${esc(img.name || 'Image')}" loading="lazy"></button>`;
+          }).join('')}
         </div>
       `;
     }
@@ -354,13 +358,16 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
       sourcesDrawerHtml = `
         <div class="msg-sources-drawer hide" id="sources-${d.id}">
           <div class="sources-list">
-            ${d.asstSources.map((s, idx) => `
-              <a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="source-item">
+            ${d.asstSources.map((s, idx) => {
+              const safeHref = isSafeUrl(s && s.url) ? s.url : '#';
+              const label = (s && (s.title || s.url)) || '';
+              return `
+              <a href="${esc(safeHref)}" target="_blank" rel="noopener noreferrer" class="source-item">
                 <span class="source-index">[${idx + 1}]</span>
-                <span class="source-title" title="${esc(s.title || s.url)}">${esc(s.title || s.url)}</span>
-                <span class="source-domain">${esc(getHostname(s.url))}</span>
-              </a>
-            `).join('')}
+                <span class="source-title" title="${esc(label)}">${esc(label)}</span>
+                <span class="source-domain">${esc(getHostname(safeHref))}</span>
+              </a>`;
+            }).join('')}
           </div>
         </div>
       `;
@@ -369,9 +376,10 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
     // Assistant generated image or text
     let asstContentHtml = '';
     if (d.asstImageMeta && d.resolvedAsstImageSrc) {
+      const safeAsstSrc = isSafeUrl(d.resolvedAsstImageSrc, { allowDataImage: true }) ? d.resolvedAsstImageSrc : '';
       asstContentHtml = `
         <div class="img-output-card">
-          <img src="${esc(d.resolvedAsstImageSrc)}" alt="${esc(d.asstImageMeta.prompt || 'Generated Image')}" class="gen-img" onclick="openLightbox('${esc(d.resolvedAsstImageSrc)}')">
+          ${safeAsstSrc ? `<button type="button" class="gen-img-btn" data-lightbox-src="${esc(safeAsstSrc)}" aria-label="${esc(d.asstImageMeta.prompt || 'Generated Image')}"><img src="${esc(safeAsstSrc)}" alt="${esc(d.asstImageMeta.prompt || 'Generated Image')}" class="gen-img"></button>` : ''}
           <div class="img-meta">
             <span class="prompt-text">${esc(d.asstImageMeta.prompt || '')}</span>
             ${d.asstImageMeta.size ? `<span class="size-tag">${esc(d.asstImageMeta.size)}</span>` : ''}
@@ -1255,9 +1263,10 @@ export async function compileStandaloneHtml({ title, dyads, conversation = null,
 ${safeJsonIsland}
   </script>
 
-  <div id="lightbox" onclick="closeLightbox()">
+  <dialog id="lightbox" class="snap-lightbox" closedby="any" aria-label="Full image preview">
+    <button type="button" id="lightbox-close" class="snap-lightbox-close" aria-label="Close">×</button>
     <img id="lightbox-img" src="" alt="Full view">
-  </div>
+  </dialog>
 
   <script>
     function copyDyad(cardId, btn) {
@@ -1313,7 +1322,10 @@ ${safeJsonIsland}
       try {
         const custom = localStorage.getItem('zm.custom.origin');
         if (custom && custom.trim()) {
-          targetOrigin = custom.trim().replace(/\\/+$/, '');
+          const parsed = new URL(custom.trim());
+          if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            targetOrigin = parsed.origin;
+          }
         }
       } catch (e) {}
 
@@ -1368,15 +1380,51 @@ ${safeJsonIsland}
     }
 
     function openLightbox(src) {
+      if (!src) return;
       const box = document.getElementById('lightbox');
       const img = document.getElementById('lightbox-img');
+      if (!box || !img) return;
       img.src = src;
-      box.style.display = 'flex';
+      if (typeof box.showModal === 'function') {
+        if (!box.open) box.showModal();
+      } else {
+        box.style.display = 'flex';
+      }
     }
 
     function closeLightbox() {
-      document.getElementById('lightbox').style.display = 'none';
+      const box = document.getElementById('lightbox');
+      const img = document.getElementById('lightbox-img');
+      if (!box) return;
+      if (typeof box.close === 'function' && box.open) {
+        box.close();
+      } else {
+        box.style.display = 'none';
+      }
+      if (img) img.src = '';
     }
+
+    document.addEventListener('click', (ev) => {
+      const trigger = ev.target.closest && ev.target.closest('[data-lightbox-src]');
+      if (trigger) {
+        openLightbox(trigger.getAttribute('data-lightbox-src'));
+      }
+    });
+
+    (function initLightbox() {
+      const box = document.getElementById('lightbox');
+      const closeBtn = document.getElementById('lightbox-close');
+      if (closeBtn) closeBtn.addEventListener('click', closeLightbox);
+      if (box) {
+        box.addEventListener('click', (ev) => {
+          if (ev.target === box) closeLightbox();
+        });
+        box.addEventListener('close', () => {
+          const img = document.getElementById('lightbox-img');
+          if (img) img.src = '';
+        });
+      }
+    })();
 
     (function init() {
       const saved = localStorage.getItem('zm.snap.theme');
@@ -1825,8 +1873,9 @@ export function createShareDrawer(msg, msgIndex, onClose) {
 
   function renderResultView(siteUrl, expiresAt, isRetrieved = false) {
     exitThreadShareMode();
-    bodyWrap.innerHTML = '';
+    bodyWrap.replaceChildren();
 
+    const safeSiteUrl = isSafeUrl(siteUrl) ? siteUrl : '';
     const resCard = document.createElement('div');
     resCard.className = 'share-drawer-result-body';
 
@@ -1837,18 +1886,18 @@ export function createShareDrawer(msg, msgIndex, onClose) {
       resCard.innerHTML = `
       <div class="share-drawer-ready-row">
         <div class="share-drawer-ready-badge">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline>
           </svg>
           <span>${t('share.publishSuccess') || '分享链接已就绪'}</span>
         </div>
-        <span class="share-drawer-status-pill ${statusInfo.type}">${statusInfo.text}</span>
+        <span class="share-drawer-status-pill ${esc(statusInfo.type)}">${esc(statusInfo.text)}</span>
       </div>
 
       <div class="share-drawer-url-box">
-        <a class="share-drawer-link-anchor" href="${siteUrl}" target="_blank" rel="noopener noreferrer">
-          <span class="url-text">${siteUrl}</span>
-          <svg class="share-external-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <a class="share-drawer-link-anchor" href="${esc(safeSiteUrl || '#')}" target="_blank" rel="noopener noreferrer">
+          <span class="url-text">${esc(safeSiteUrl)}</span>
+          <svg class="share-external-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line>
           </svg>
         </a>
@@ -1908,7 +1957,7 @@ export function createShareDrawer(msg, msgIndex, onClose) {
   }
 
   function renderConfigView(isUpdate = false) {
-    bodyWrap.innerHTML = '';
+    bodyWrap.replaceChildren();
 
     const form = document.createElement('div');
     form.className = 'share-drawer-form-body';

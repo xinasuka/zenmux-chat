@@ -1,10 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-page-node-id="AyRtHuAf5LYMYfxjCYjT7k">
+<html lang="en">
 
-<head data-page-node-id="pZVM8Lkp8xUknu4z3F1ABf">
-  <meta charset="UTF-8" data-page-node-id="gYGX4hkJcdPzFwHoJGIceR">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"
-    data-page-node-id="ZSVNH930tEFY16YeAjSGoO">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>ZenChat</title>
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="mobile-web-app-capable" content="yes">
@@ -35,12 +34,12 @@
       } catch (e) { }
     })();
   </script>
-  <link rel="stylesheet" href="styles.css" data-page-node-id="6kEmaC6Kp2sT5ELRqtxGfL">
+  <link rel="stylesheet" href="styles.css">
 </head>
 
-<body class="is-gated" data-page-node-id="YdTK9aH82CgKi4dCCtn1aI">
+<body class="is-gated">
 
-  <aside id="sidebar" data-page-node-id="IjMet6IvisWsyveK4sh3tK">
+  <aside id="sidebar" aria-label="Workspace sidebar" data-i18n-aria="sidebar.ariaLabel">
     <div id="sidebar-topbar" class="sidebar-topbar">
       <div class="sidebar-brand-group">
         <span class="sidebar-brand-title">ZenChat</span>
@@ -54,7 +53,7 @@
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
         </button>
-        <button id="sidebar-toggle" class="sidebar-icon-btn" title="Collapse sidebar" data-i18n-title="sidebar.collapse">
+        <button id="sidebar-toggle" class="sidebar-icon-btn" type="button" title="Collapse sidebar" data-i18n-title="sidebar.collapse" aria-label="Collapse sidebar" data-i18n-aria="sidebar.collapse" aria-controls="sidebar" aria-expanded="true">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
             stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
@@ -64,7 +63,7 @@
       </div>
     </div>
     <nav id="sidebar-nav" class="sidebar-nav" aria-label="Workspace navigation">
-      <button class="sidebar-nav-btn" id="new-chat" type="button" data-page-node-id="Lgi6x3df4rNO4bC6bK9tu7">
+      <button class="sidebar-nav-btn" id="new-chat" type="button">
         <svg class="sidebar-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 20h9"></path>
@@ -81,13 +80,13 @@
         <span id="plugins-badge" class="sidebar-nav-badge">2</span>
       </button>
     </nav>
-    <div id="conv-list" data-page-node-id="oKl0Mao8kSXfpESlq6ujsD"></div>
-    <footer data-page-node-id="Dt5fow2SxN0hBDUyfUP0iq"><span id="sidebar-footer-text" data-i18n="sidebar.localOnly">Chats stored locally in browser</span></footer>
+    <div id="conv-list"></div>
+    <footer><span id="sidebar-footer-text" data-i18n="sidebar.localOnly">Chats stored locally in browser</span></footer>
     <div id="sidebar-resizer" class="sidebar-resizer" title="Drag to resize sidebar width, double-click to reset" data-i18n-title="sidebar.resizeTitle"></div>
   </aside>
   <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
 
-  <div id="main" data-page-node-id="5RUDD3bEZhLMSuhsuMb7Ap">
+  <main id="main">
     <div id="update-banner" class="update-banner hide" role="alert">
       <div class="update-banner-inner">
         <div class="update-indicator">
@@ -104,8 +103,8 @@
           data-i18n-title="updateBanner.closeTooltip" aria-label="Close" data-i18n-aria="common.close">×</button>
       </div>
     </div>
-    <div id="topbar" data-page-node-id="XbJMlK4TvZUK5SlExdqJzL">
-      <button id="burger" class="icon-btn" title="Expand sidebar" data-i18n-title="sidebar.expand" data-page-node-id="wSvAzU5fe1bE673sCsfAYn">
+    <div id="topbar">
+      <button id="burger" class="icon-btn" type="button" title="Expand sidebar" data-i18n-title="sidebar.expand" aria-label="Expand sidebar" data-i18n-aria="sidebar.expand" aria-controls="sidebar" aria-expanded="false">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
           stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
@@ -163,8 +162,8 @@
       <select id="model" class="sr-only-select" title="Select Model" data-i18n-title="topbar.modelPickerTitle" tabindex="-1" aria-hidden="true">
         <option value="" data-i18n="topbar.modelLoading">Loading models...</option>
       </select>
-      <div class="spacer" data-page-node-id="188psDF9zupSFc3dpDJDTJ"></div>
-      <button class="icon-btn" id="settings-btn" title="Preferences and System Instructions" data-i18n-title="topbar.settingsTitle">
+      <div class="spacer"></div>
+      <button class="icon-btn" id="settings-btn" type="button" title="Preferences and System Instructions" data-i18n-title="topbar.settingsTitle" aria-label="Preferences and System Instructions" data-i18n-aria="topbar.settingsTitle">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
           stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"></circle>
@@ -174,8 +173,8 @@
         </svg>
       </button>
     </div>
-    <div id="thread" data-page-node-id="vdRCThaM6lrCnMeNZ6ZdVv">
-      <div id="thread-inner" data-page-node-id="6mB71lyu8YYe1S2ndu6jmp"></div>
+    <div id="thread">
+      <div id="thread-inner"></div>
     </div>
     <section id="plugins-view" class="plugins-view hide" aria-label="Extensions and Smart Tools" data-i18n-aria="pluginsModal.title">
       <div class="plugins-page-inner">
@@ -219,9 +218,9 @@
         <div id="plugins-list" class="plugins-grid"></div>
       </div>
     </section>
-    <div id="composer-wrap" data-page-node-id="3p2v0aCPGAIC95Dt80xczR">
+    <div id="composer-wrap">
       <div id="composer-attachments" class="attachments-tray"></div>
-      <div id="composer" data-page-node-id="B7tnlXHiSbdyTHXDW3BH07">
+      <div id="composer">
         <input type="file" id="file-input" multiple style="display:none">
         <div id="composer-input-wrap" class="composer-input-wrap">
           <textarea id="input" rows="1" placeholder="Ask ZenChat" data-i18n-placeholder="composer.inputPlaceholder"></textarea>
@@ -237,12 +236,12 @@
           </button>
           <div class="composer-actions-right">
             <div id="chat-params-group" class="chat-params-group">
-              <select id="effort" class="mini-sel" title="Think Effort: Only applies to reasoning models" data-i18n-title="params.effortTitle" data-page-node-id="Keko3APNkL6UvQYoOD6iGH">
-                <option value="off" data-i18n="params.effortOff" data-page-node-id="cllAylE3b7XDBoJmiifFdJ">Think</option>
-                <option value="minimal" data-i18n="params.effortMinimal" data-page-node-id="Ljwk1WxkRVNeWwKlK83Sn9">Think Min</option>
-                <option value="low" data-i18n="params.effortLow" data-page-node-id="ctmvOc5ls1MSYrDkD4Deor">Think Low</option>
-                <option value="" data-i18n="params.effortDefault" data-page-node-id="qF9tqF0DJTIS6GdDDYouwN" selected>Think</option>
-                <option value="high" data-i18n="params.effortHigh" data-page-node-id="Z908yTzxkFHEHwByZulPkF">Think High</option>
+              <select id="effort" class="mini-sel" title="Think Effort: Only applies to reasoning models" data-i18n-title="params.effortTitle">
+                <option value="off" data-i18n="params.effortOff">Think</option>
+                <option value="minimal" data-i18n="params.effortMinimal">Think Min</option>
+                <option value="low" data-i18n="params.effortLow">Think Low</option>
+                <option value="" data-i18n="params.effortDefault" selected>Think</option>
+                <option value="high" data-i18n="params.effortHigh">Think High</option>
                 <option value="xhigh" data-i18n="params.effortXhigh">Think Max</option>
               </select>
             </div>
@@ -275,12 +274,12 @@
                 <line x1="8" y1="23" x2="16" y2="23"></line>
               </svg>
             </button>
-            <button id="stop" type="button" title="Stop" data-i18n-title="composer.stopTitle" data-page-node-id="mPg8sygomFKpxexZkzYZK0">
+            <button id="stop" type="button" title="Stop" data-i18n-title="composer.stopTitle">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <rect x="5" y="5" width="14" height="14" rx="2.5"></rect>
               </svg>
             </button>
-            <button id="send" type="button" title="Send" data-i18n-title="composer.sendTitle" data-page-node-id="DiBFl6NPkhFZqRePnLQIVR">
+            <button id="send" type="button" title="Send" data-i18n-title="composer.sendTitle">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="12" y1="19" x2="12" y2="5"></line>
                 <polyline points="5 12 12 5 19 12"></polyline>
@@ -316,7 +315,7 @@
         </div>
       </div>
     </div>
-  </div>
+  </main>
 
   <div id="drop-overlay" class="drop-overlay">
     <div class="drop-hint">
@@ -344,7 +343,7 @@
           </svg>
           <span data-i18n="settings.title">Preferences</span>
         </div>
-        <button id="settings-close" class="modal-close-btn" title="Close (Esc)" data-i18n-title="settings.closeTooltip">
+        <button id="settings-close" class="modal-close-btn" type="button" title="Close (Esc)" data-i18n-title="settings.closeTooltip" aria-label="Close" data-i18n-aria="common.close">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
             stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -657,14 +656,14 @@
   </div>
 
   <div id="lightbox" class="lightbox hide">
-    <button id="lightbox-close" class="lightbox-close" title="Close" data-i18n-title="common.close">×</button>
+    <button id="lightbox-close" class="lightbox-close" type="button" title="Close" data-i18n-title="common.close" aria-label="Close" data-i18n-aria="common.close">×</button>
     <div class="lightbox-content">
       <img id="lightbox-img" src="" alt="Image" data-i18n-alt="chat.imageAlt">
     </div>
   </div>
 
-  <div id="gate" data-page-node-id="3RnzGpSr4STVNxFOqkxUDl">
-    <div id="gate-box" data-page-node-id="4QaGa55sm8Sj358xR8iCSA">
+  <div id="gate">
+    <div id="gate-box">
       <div class="gate-lang-picker">
         <button id="gate-lang-zh" class="gate-lang-btn" type="button">中</button>
         <button id="gate-lang-en" class="gate-lang-btn" type="button">EN</button>
@@ -675,18 +674,21 @@
           <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
         </svg>
       </div>
-      <h2 data-page-node-id="kXn3sLRhenARrsyM9PdBCO" data-i18n="gate.title">Workspace Authentication</h2>
-      <p data-page-node-id="SIHXPRHvy6BVFQHE50FOr6" data-i18n="gate.desc">Please enter your assigned Access Token to unlock your AI workspace</p>
-      <div class="gate-form-group">
-        <input id="gate-input" type="password" autocomplete="current-password" placeholder="Enter access token..."
-          data-i18n-placeholder="gate.placeholder" data-page-node-id="5pQiupAVFWi5shCMXos2zR" spellcheck="false">
-      </div>
-      <button id="gate-go" data-page-node-id="xy5SJwKqNjMdJkvUpF7LVQ" data-i18n="gate.btn">Verify & Enter</button>
-      <div id="gate-err" data-page-node-id="AyyzGwOMvOuqejWvVif1h7"></div>
+      <h2 data-i18n="gate.title">Workspace Authentication</h2>
+      <p data-i18n="gate.desc">Please enter your assigned Access Token to unlock your AI workspace</p>
+      <form id="gate-form" novalidate>
+        <div class="gate-form-group">
+          <label for="gate-input" class="visually-hidden" data-i18n="gate.placeholder">Enter access token...</label>
+          <input id="gate-input" type="password" autocomplete="current-password" placeholder="Enter access token..."
+            data-i18n-placeholder="gate.placeholder" spellcheck="false">
+        </div>
+        <button id="gate-go" type="submit" data-i18n="gate.btn">Verify & Enter</button>
+      </form>
+      <div id="gate-err" role="alert" aria-live="assertive"></div>
     </div>
   </div>
 
-  <div id="toast" data-page-node-id="5VskJCHKPeLP2lhSEW3wIo"></div>
+  <div id="toast"></div>
 
   <script type="module" src="js/app.js"></script>
   <script>

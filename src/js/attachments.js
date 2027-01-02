@@ -437,7 +437,7 @@ async function extractMediaImagesFromZip(bytes, entries, mediaPrefix, docName, c
   if (!canVision) return [];
   const mediaEntries = entries
     .filter((e) => e.name.startsWith(mediaPrefix) && SUPPORTED_MEDIA_EXT.test(e.name))
-    .sort((a, b) => compareNaturalPaths(a.name, b.name));
+    .toSorted((a, b) => compareNaturalPaths(a.name, b.name));
 
   const extracted = [];
   let totalMediaBytes = 0;
@@ -513,6 +513,8 @@ export const ImageProcessor = {
           const isSmallPng = blob.type === 'image/png' && blob.size < 250 * 1024;
           const mime = isSmallPng ? 'image/png' : 'image/jpeg';
           const dataUrl = canvas.toDataURL(mime, quality);
+          canvas.width = 0;
+          canvas.height = 0;
 
           const head = dataUrl.indexOf(',');
           const b64Len = dataUrl.length - (head >= 0 ? head + 1 : 0);
@@ -759,10 +761,11 @@ export const FileTextExtractor = {
   extractPdf(file, { canVision = false } = {}) {
     return new Promise((resolve, reject) => {
       const doParse = async (pdfjs) => {
+        let pdf = null;
         try {
           const arrayBuf = await file.arrayBuffer();
           const typedarray = new Uint8Array(arrayBuf);
-          const pdf = await pdfjs.getDocument(typedarray).promise;
+          pdf = await pdfjs.getDocument(typedarray).promise;
           const maxPages = Math.min(pdf.numPages, 60);
           const ops = pdfjs.OPS || {};
           const imageOps = new Set(
@@ -814,6 +817,10 @@ export const FileTextExtractor = {
                     ctx.fillRect(0, 0, canvas.width, canvas.height);
                     await page.render({ canvasContext: ctx, viewport }).promise;
                     const dataUrl = canvas.toDataURL('image/jpeg', DOC_IMAGE_JPEG_QUALITY);
+                    const imgW = canvas.width;
+                    const imgH = canvas.height;
+                    canvas.width = 0;
+                    canvas.height = 0;
                     const head = dataUrl.indexOf(',');
                     const b64Len = dataUrl.length - (head >= 0 ? head + 1 : 0);
                     extractedImages.push({
@@ -823,8 +830,8 @@ export const FileTextExtractor = {
                       ext: 'jpg',
                       mimeType: 'image/jpeg',
                       dataUrl,
-                      width: canvas.width,
-                      height: canvas.height,
+                      width: imgW,
+                      height: imgH,
                       size: Math.round((b64Len * 3) / 4),
                     });
                   }
@@ -862,6 +869,10 @@ export const FileTextExtractor = {
           });
         } catch (err) {
           reject(err);
+        } finally {
+          if (pdf && typeof pdf.destroy === 'function') {
+            pdf.destroy().catch(() => {});
+          }
         }
       };
 
@@ -870,6 +881,8 @@ export const FileTextExtractor = {
       } else {
         const s = document.createElement('script');
         s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+        s.integrity = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e';
+        s.crossOrigin = 'anonymous';
         s.onload = () => {
           window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
           doParse(window.pdfjsLib);
@@ -882,7 +895,7 @@ export const FileTextExtractor = {
 };
 
 export function renderAttachmentsTray(pendingAttachments, trayEl, onRemove, onOpenLightbox) {
-  trayEl.innerHTML = '';
+  trayEl.replaceChildren();
   if (!pendingAttachments.length) return;
 
   pendingAttachments.forEach((att, idx) => {
@@ -890,14 +903,19 @@ export function renderAttachmentsTray(pendingAttachments, trayEl, onRemove, onOp
     if (att.type === 'image') {
       card = document.createElement('div');
       card.className = 'attachment-card';
+      const picBtn = document.createElement('button');
+      picBtn.type = 'button';
+      picBtn.className = 'attachment-thumb-btn';
+      picBtn.setAttribute('aria-label', `${att.name} (${formatSize(att.size)})`);
       const pic = document.createElement('img');
       pic.src = att.dataUrl;
       pic.alt = att.name;
       pic.title = `${att.name} (${formatSize(att.size)})`;
-      pic.addEventListener('click', () => {
+      picBtn.appendChild(pic);
+      picBtn.addEventListener('click', () => {
         if (typeof onOpenLightbox === 'function') onOpenLightbox(att.dataUrl);
       });
-      card.appendChild(pic);
+      card.appendChild(picBtn);
     } else {
       card = document.createElement('div');
       card.className = 'attachment-file-card';
@@ -927,9 +945,11 @@ export function renderAttachmentsTray(pendingAttachments, trayEl, onRemove, onOp
     }
 
     const del = document.createElement('button');
+    del.type = 'button';
     del.className = 'attachment-del';
     del.textContent = '×';
     del.title = t('attachments.removeTooltip');
+    del.setAttribute('aria-label', t('attachments.removeTooltip'));
     del.addEventListener('click', (e) => {
       e.stopPropagation();
       if (typeof onRemove === 'function') onRemove(idx);
@@ -942,7 +962,7 @@ export function renderAttachmentsTray(pendingAttachments, trayEl, onRemove, onOp
 
 export function processIncomingFiles(fileList, currentAttachments, canVision, onToast) {
   if (!fileList || !fileList.length) return Promise.resolve([]);
-  let files = Array.prototype.slice.call(fileList);
+  let files = Array.from(fileList);
 
   if (currentAttachments.length + files.length > 8) {
     if (onToast) onToast(t('attachments.maxFiles'), 'info');

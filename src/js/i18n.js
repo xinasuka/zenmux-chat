@@ -25,6 +25,7 @@ export const TRANSLATIONS = {
     },
     sidebar: {
       brand: 'ZenChat',
+      ariaLabel: '工作区侧边栏',
       newChat: '新建对话',
       collapse: '收起侧边栏',
       expand: '展开侧边栏',
@@ -509,6 +510,7 @@ export const TRANSLATIONS = {
     },
     sidebar: {
       brand: 'ZenChat',
+      ariaLabel: 'Workspace sidebar',
       newChat: 'New chat',
       collapse: 'Collapse sidebar',
       expand: 'Expand sidebar',

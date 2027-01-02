@@ -175,6 +175,9 @@ const makeNode = (tag = 'div', id = '', className = '') => {
     disabled: false,
     textContent: '',
     innerHTML: '',
+    open: false,
+    returnValue: '',
+    _popoverOpen: false,
     classList,
     get nextSibling() {
       if (!this.parentNode) return null;
@@ -188,12 +191,58 @@ const makeNode = (tag = 'div', id = '', className = '') => {
         String(v).split(/\s+/).filter(Boolean).forEach((c) => classList.add(c));
       } else if (k === 'id') {
         this.id = String(v);
+      } else if (k === 'open') {
+        this.open = true;
       }
       if (k === 'title' || k === 'disabled') notifyObservedAttr(this, k);
     },
     removeAttribute(k) {
       delete attrs[k];
+      if (k === 'open') this.open = false;
       if (k === 'title' || k === 'disabled') notifyObservedAttr(this, k);
+    },
+    replaceChildren(...nodes) {
+      this.children = [];
+      this.options = [];
+      for (const n of nodes) {
+        if (n && typeof n === 'object') {
+          n.parentNode = this;
+          this.children.push(n);
+          if (n.tagName === 'OPTION') this.options.push(n);
+        } else if (n !== undefined && n !== null) {
+          this.textContent = String(n);
+        }
+      }
+    },
+    showModal() {
+      this.open = true;
+      attrs.open = '';
+    },
+    close(val) {
+      this.open = false;
+      delete attrs.open;
+      if (val !== undefined) this.returnValue = String(val);
+      this.dispatchEvent({ type: 'close', target: this });
+    },
+    showPopover() {
+      this._popoverOpen = true;
+      this.dispatchEvent({ type: 'toggle', newState: 'open', oldState: 'closed', target: this });
+    },
+    hidePopover() {
+      this._popoverOpen = false;
+      this.dispatchEvent({ type: 'toggle', newState: 'closed', oldState: 'open', target: this });
+    },
+    togglePopover(force) {
+      const next = force === undefined ? !this._popoverOpen : !!force;
+      if (next) this.showPopover(); else this.hidePopover();
+      return next;
+    },
+    matches(sel) {
+      if (!sel) return false;
+      if (sel === ':popover-open') return !!this._popoverOpen;
+      if (sel.startsWith('.')) return this.classList.contains(sel.slice(1));
+      if (sel.startsWith('#')) return this.id === sel.slice(1);
+      return this.tagName === sel.toUpperCase();
     },
     getAttribute(k) {
       if (k === 'class') return this.className;
@@ -331,6 +380,8 @@ globalThis.localStorage = {
   setItem: () => {},
   removeItem: () => {},
 };
+globalThis.CSS = { supports: () => false, escape: (s) => String(s) };
+globalThis.HTMLDialogElement = class {};
 globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
 
 // 4. i18n parity & reference resolution (zh <-> en, HTML data-i18n*, JS t())

@@ -6,6 +6,34 @@ let currentAdminToken = sessionStorage.getItem(STORAGE_KEY) || '';
 
 const API_KEY_PATTERN = /^zm_sk_[a-zA-Z0-9_-]{16,96}$/;
 
+async function copyText(text) {
+  const value = String(text ?? '');
+  if (!value) return false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch (_) {}
+  const prev = document.activeElement;
+  const ta = document.createElement('textarea');
+  ta.value = value;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;inset-block-start:0;opacity:0;pointer-events:none';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    return typeof document.execCommand === 'function' ? document.execCommand('copy') : false;
+  } catch (_) {
+    return false;
+  } finally {
+    ta.remove();
+    if (prev && typeof prev.focus === 'function') {
+      try { prev.focus({ preventScroll: true }); } catch (_) {}
+    }
+  }
+}
+
 const el = {
   loginView: document.getElementById('login-view'),
   dashboardView: document.getElementById('dashboard-view'),
@@ -178,7 +206,7 @@ async function loadUsers() {
       return;
     }
 
-    el.usersTableBody.innerHTML = '';
+    el.usersTableBody.replaceChildren();
     users.forEach((u) => {
       const tr = document.createElement('tr');
       const isRevoked = u.status === 'revoked';
@@ -188,7 +216,7 @@ async function loadUsers() {
         <td>
           <span class="token-cell">
             <span>${escapeHtml(u.token)}</span>
-            <button class="copy-btn" title="复制口令" data-token="${escapeHtml(u.token)}">
+            <button type="button" class="copy-btn" title="复制口令" aria-label="复制口令" data-token="${escapeHtml(u.token)}">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
             </button>
           </span>
@@ -227,10 +255,10 @@ async function loadUsers() {
 
     // 绑定复制按钮
     el.usersTableBody.querySelectorAll('.copy-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const token = btn.getAttribute('data-token');
-        navigator.clipboard.writeText(token);
-        toast(`已复制口令: ${token}`, 'success');
+        const ok = await copyText(token);
+        toast(ok ? `已复制口令: ${token}` : '复制失败，请手动复制', ok ? 'success' : 'error');
       });
     });
 
@@ -295,7 +323,7 @@ async function loadApiKeys() {
       return;
     }
 
-    el.apikeysTableBody.innerHTML = '';
+    el.apikeysTableBody.replaceChildren();
     apiKeys.forEach((item) => {
       const tr = document.createElement('tr');
       const isRevoked = item.status === 'revoked';
@@ -306,8 +334,8 @@ async function loadApiKeys() {
         <td>
           <span class="token-cell">
             <span class="apikey-text" data-masked="${escapeHtml(masked)}" data-full="${escapeHtml(item.key)}">${escapeHtml(masked)}</span>
-            <button type="button" class="key-toggle-btn" title="显示或隐藏密钥">显示</button>
-            <button type="button" class="copy-btn apikey-copy-btn" title="复制完整密钥" data-key="${escapeHtml(item.key)}">
+            <button type="button" class="key-toggle-btn" title="显示或隐藏密钥" aria-pressed="false">显示</button>
+            <button type="button" class="copy-btn apikey-copy-btn" title="复制完整密钥" aria-label="复制完整密钥" data-key="${escapeHtml(item.key)}">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
             </button>
           </span>
@@ -341,14 +369,15 @@ async function loadApiKeys() {
         const showing = btn.textContent.trim() === '隐藏';
         textEl.textContent = showing ? textEl.getAttribute('data-masked') : textEl.getAttribute('data-full');
         btn.textContent = showing ? '显示' : '隐藏';
+        btn.setAttribute('aria-pressed', String(!showing));
       });
     });
 
     el.apikeysTableBody.querySelectorAll('.apikey-copy-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const key = btn.getAttribute('data-key');
-        navigator.clipboard.writeText(key);
-        toast('已复制完整 API 密钥', 'success');
+        const ok = await copyText(key);
+        toast(ok ? '已复制完整 API 密钥' : '复制失败，请手动复制', ok ? 'success' : 'error');
       });
     });
 
@@ -486,11 +515,11 @@ el.createUserForm.addEventListener('submit', async (e) => {
   }
 });
 
-el.copyNewTokenBtn.addEventListener('click', () => {
+el.copyNewTokenBtn.addEventListener('click', async () => {
   const token = el.newTokenDisplay.textContent;
   if (token && token !== '--------') {
-    navigator.clipboard.writeText(token);
-    toast(`已复制口令: ${token}`, 'success');
+    const ok = await copyText(token);
+    toast(ok ? `已复制口令: ${token}` : '复制失败，请手动复制', ok ? 'success' : 'error');
   }
 });
 
@@ -515,18 +544,18 @@ el.tabButtons.forEach((btn) => {
 });
 
 if (el.copyBaseUrlBtn) {
-  el.copyBaseUrlBtn.addEventListener('click', () => {
+  el.copyBaseUrlBtn.addEventListener('click', async () => {
     const val = el.apiBaseUrlDisplay.textContent;
-    navigator.clipboard.writeText(val);
-    toast(`已复制 Base URL: ${val}`, 'success');
+    const ok = await copyText(val);
+    toast(ok ? `已复制 Base URL: ${val}` : '复制失败，请手动复制', ok ? 'success' : 'error');
   });
 }
 
 if (el.copyEndpointBtn) {
-  el.copyEndpointBtn.addEventListener('click', () => {
+  el.copyEndpointBtn.addEventListener('click', async () => {
     const val = el.apiEndpointDisplay.textContent;
-    navigator.clipboard.writeText(val);
-    toast(`已复制请求端点: ${val}`, 'success');
+    const ok = await copyText(val);
+    toast(ok ? `已复制请求端点: ${val}` : '复制失败，请手动复制', ok ? 'success' : 'error');
   });
 }
 
@@ -566,11 +595,11 @@ if (el.createApikeyForm) {
 }
 
 if (el.copyNewApikeyBtn) {
-  el.copyNewApikeyBtn.addEventListener('click', () => {
+  el.copyNewApikeyBtn.addEventListener('click', async () => {
     const key = el.newApikeyDisplay.textContent;
     if (key && key !== '--------') {
-      navigator.clipboard.writeText(key);
-      toast('已复制完整 API 密钥', 'success');
+      const ok = await copyText(key);
+      toast(ok ? '已复制完整 API 密钥' : '复制失败，请手动复制', ok ? 'success' : 'error');
     }
   });
 }

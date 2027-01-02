@@ -33,6 +33,18 @@ function buildMakersConversationId(convId) {
   return `conv_${uid().replace(/[^0-9a-zA-Z._-]/g, '')}`.slice(0, 36);
 }
 
+function pluginFetch(url, init, callerSignal, timeoutMs = 45000) {
+  let signal = callerSignal;
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    const tSig = AbortSignal.timeout(timeoutMs);
+    signal = callerSignal && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([callerSignal, tSig])
+      : (callerSignal || tSig);
+  }
+  return fetch(url, signal ? { ...init, signal } : init);
+}
+
+
 const ALL_PLUGINS = [
   {
     id: 'web_search',
@@ -70,11 +82,11 @@ const ALL_PLUGINS = [
     async execute(args, token, opts = {}) {
       const query = (args && args.query) ? String(args.query).trim() : '';
       const count = getSearchCountByDepth(opts.searchDepth || state.searchDepth);
-      const res = await fetch('/api/plugins/search', {
+      const res = await pluginFetch('/api/plugins/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
         body: JSON.stringify({ query, max_results: count })
-      });
+      }, opts && opts.signal, 45000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || (j && j.code !== 0 && j.code !== undefined && j.error)) {
         throw new Error((j && j.error) || (j && j.message) || ('HTTP ' + res.status));
@@ -158,11 +170,11 @@ const ALL_PLUGINS = [
       if (args && args.freshness) body.freshness = String(args.freshness).trim();
       if (args && args.site) body.site = String(args.site).trim();
 
-      const res = await fetch('/api/plugins/wsa', {
+      const res = await pluginFetch('/api/plugins/wsa', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
         body: JSON.stringify(body)
-      });
+      }, opts && opts.signal, 45000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || (j && j.error)) {
         throw new Error((j && j.error) || ('HTTP ' + res.status));
@@ -227,13 +239,13 @@ const ALL_PLUGINS = [
         }
       }
     },
-    async execute(args, token) {
+    async execute(args, token, opts = {}) {
       const targetUrl = (args && args.url) ? String(args.url).trim() : '';
-      const res = await fetch('/api/plugins/extract', {
+      const res = await pluginFetch('/api/plugins/extract', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
         body: JSON.stringify({ url: targetUrl })
-      });
+      }, opts && opts.signal, 60000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || (j && j.error)) {
         throw new Error((j && j.error) || ('HTTP ' + res.status));
@@ -303,13 +315,13 @@ const ALL_PLUGINS = [
         }
       }
     },
-    async execute(args, token) {
+    async execute(args, token, opts = {}) {
       const query = (args && args.query) ? String(args.query).trim() : '';
-      const res = await fetch('/api/plugins/scholar', {
+      const res = await pluginFetch('/api/plugins/scholar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
         body: JSON.stringify({ query, limit: 5 })
-      });
+      }, opts && opts.signal, 45000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || (j && j.error)) {
         throw new Error((j && j.error) || ('HTTP ' + res.status));
@@ -380,13 +392,13 @@ const ALL_PLUGINS = [
         }
       }
     },
-    async execute(args, token) {
+    async execute(args, token, opts = {}) {
       const query = (args && args.query) ? String(args.query).trim() : '';
-      const res = await fetch('/api/plugins/openalex', {
+      const res = await pluginFetch('/api/plugins/openalex', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
         body: JSON.stringify({ query, limit: 5 })
-      });
+      }, opts && opts.signal, 45000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || (j && j.error)) {
         throw new Error((j && j.error) || ('HTTP ' + res.status));
@@ -460,14 +472,14 @@ const ALL_PLUGINS = [
         }
       }
     },
-    async execute(args, token) {
+    async execute(args, token, opts = {}) {
       const query = (args && args.query) ? String(args.query).trim() : '';
       const language = (args && args.language) ? String(args.language).trim() : 'auto';
-      const res = await fetch('/api/plugins/wiki', {
+      const res = await pluginFetch('/api/plugins/wiki', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
         body: JSON.stringify({ query, language, limit: 3 })
-      });
+      }, opts && opts.signal, 45000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || (j && j.error)) {
         throw new Error((j && j.error) || ('HTTP ' + res.status));
@@ -538,13 +550,13 @@ const ALL_PLUGINS = [
         }
       }
     },
-    async execute(args, token) {
+    async execute(args, token, opts = {}) {
       const query = (args && args.query) ? String(args.query).trim() : '';
-      const res = await fetch('/api/plugins/news', {
+      const res = await pluginFetch('/api/plugins/news', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
         body: JSON.stringify({ query, limit: 5 })
-      });
+      }, opts && opts.signal, 45000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || (j && j.error)) {
         throw new Error((j && j.error) || ('HTTP ' + res.status));
@@ -612,13 +624,13 @@ const ALL_PLUGINS = [
         }
       }
     },
-    async execute(args, token) {
+    async execute(args, token, opts = {}) {
       const location = (args && args.location) ? String(args.location).trim() : '';
-      const res = await fetch('/api/plugins/weather', {
+      const res = await pluginFetch('/api/plugins/weather', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
         body: JSON.stringify({ location })
-      });
+      }, opts && opts.signal, 45000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || (j && j.error)) {
         throw new Error((j && j.error) || ('HTTP ' + res.status));
@@ -681,13 +693,13 @@ const ALL_PLUGINS = [
         }
       }
     },
-    async execute(args, token) {
+    async execute(args, token, opts = {}) {
       const query = (args && (args.query || args.repo)) ? String(args.query || args.repo).trim() : '';
-      const res = await fetch('/api/plugins/github', {
+      const res = await pluginFetch('/api/plugins/github', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
         body: JSON.stringify({ query, limit: 5 })
-      });
+      }, opts && opts.signal, 45000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || (j && j.error)) {
         throw new Error((j && j.error) || ('HTTP ' + res.status));
@@ -778,14 +790,14 @@ const ALL_PLUGINS = [
         }
       }
     },
-    async execute(args, token) {
+    async execute(args, token, opts = {}) {
       const query = (args && args.query) ? String(args.query).trim() : '';
       const asset_type = (args && args.asset_type) ? String(args.asset_type).trim() : 'auto';
-      const res = await fetch('/api/plugins/finance', {
+      const res = await pluginFetch('/api/plugins/finance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
         body: JSON.stringify({ query, asset_type })
-      });
+      }, opts && opts.signal, 45000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || (j && j.error)) {
         throw new Error((j && j.error) || ('HTTP ' + res.status));
@@ -1003,7 +1015,7 @@ const ALL_PLUGINS = [
 
       const convId = opts.convId || '';
       const makersConvId = buildMakersConversationId(convId);
-      const res = await fetch('/api/plugins/sandbox', {
+      const res = await pluginFetch('/api/plugins/sandbox', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1011,7 +1023,7 @@ const ALL_PLUGINS = [
           'Makers-Conversation-Id': makersConvId,
         },
         body: JSON.stringify(payload),
-      });
+      }, opts && opts.signal, 180000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j || j.ok === false) {
         const errMsg = [j && j.error, j && j.detail].filter(Boolean).join(' — ') || ('HTTP ' + res.status);
@@ -1143,17 +1155,17 @@ const ALL_PLUGINS = [
         }
       }
     },
-    async execute(args, token) {
+    async execute(args, token, opts = {}) {
       const targetUrl = (args && args.url) ? String(args.url).trim() : '';
       const body = { url: targetUrl };
       if (args && args.need_images !== undefined) body.need_images = Boolean(args.need_images);
       if (args && args.need_links !== undefined) body.need_links = Boolean(args.need_links);
 
-      const res = await fetch('/api/plugins/wsa-fetch', {
+      const res = await pluginFetch('/api/plugins/wsa-fetch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Access-Token': token },
         body: JSON.stringify(body)
-      });
+      }, opts && opts.signal, 60000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok || (j && j.error)) {
         throw new Error((j && j.error) || ('HTTP ' + res.status));

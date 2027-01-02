@@ -19,13 +19,31 @@ let isPromptVisible = false;
  * Returns true if remote is strictly greater than local.
  */
 export function isNewerVersion(remote, local) {
-  const parse = (v) => (v || '').replace(/^v/, '').trim().split('.').map(n => parseInt(n, 10));
+  const parse = (v) => {
+    const cleaned = String(v || '').trim();
+    if (!/^v?\d+\.\d+\.\d+$/.test(cleaned)) return null;
+    return cleaned.replace(/^v/, '').split('.').map((n) => parseInt(n, 10));
+  };
   const r = parse(remote);
   const l = parse(local);
-  if (r.length !== 3 || l.length !== 3 || r.some(isNaN) || l.some(isNaN)) return false;
+  if (!r || !l) return false;
   if (r[0] !== l[0]) return r[0] > l[0];
   if (r[1] !== l[1]) return r[1] > l[1];
   return r[2] > l[2];
+}
+
+function renderUpdateStatusContent(targetEl, newVersion) {
+  if (!targetEl) return;
+  const verSpan = document.createElement('strong');
+  verSpan.textContent = `v${String(newVersion || '').replace(/^v/, '')}`;
+  const currentSpan = document.createElement('span');
+  currentSpan.className = 'update-current-ver';
+  currentSpan.textContent = t('updateBanner.currentVer', { version: APP_VERSION });
+  targetEl.replaceChildren(
+    document.createTextNode(`${t('updateBanner.title')} `),
+    verSpan,
+    currentSpan
+  );
 }
 
 /**
@@ -57,15 +75,13 @@ export function snoozeUpdate() {
  */
 export function showUpdateBanner(newVersion) {
   isPromptVisible = true;
-  if (el.updateText) {
-    el.updateText.innerHTML = `${t('updateBanner.title')} <strong>v${newVersion}</strong><span class="update-current-ver">${t('updateBanner.currentVer', { version: APP_VERSION })}</span>`;
-  }
+  renderUpdateStatusContent(el.updateText, newVersion);
   if (el.updateBanner) {
     el.updateBanner.classList.remove('hide');
   }
   // Synchronize settings modal version card if rendered
   if (el.settingsUpdateStatus) {
-    el.settingsUpdateStatus.innerHTML = `${t('updateBanner.title')} <strong>v${newVersion}</strong><span class="update-current-ver">${t('updateBanner.currentVer', { version: APP_VERSION })}</span>`;
+    renderUpdateStatusContent(el.settingsUpdateStatus, newVersion);
     el.settingsUpdateStatus.classList.add('has-update');
   }
   if (el.settingsCheckUpdateBtn) {
@@ -199,12 +215,16 @@ export async function checkVersionForUpdate(force = false, silentBanner = false)
   if (!force && isSnoozed()) return { snoozed: true };
 
   try {
+    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(10000)
+      : undefined;
     const res = await fetch(`/version.json?_t=${now}`, {
       cache: 'no-store',
       headers: {
         'Cache-Control': 'no-cache, no-store, must-revalidate',
         'Pragma': 'no-cache'
-      }
+      },
+      signal,
     });
     if (!res.ok) return { error: true, status: res.status };
     const data = await res.json();
@@ -293,7 +313,7 @@ export function initVersionChecker(onToast) {
 
         if (res.hasUpdate) {
           if (statusEl) {
-            statusEl.innerHTML = `${t('updateBanner.title')} <strong>v${res.remoteVersion}</strong><span class="update-current-ver">${t('updateBanner.currentVer', { version: APP_VERSION })}</span>`;
+            renderUpdateStatusContent(statusEl, res.remoteVersion);
             statusEl.classList.add('has-update');
           }
           btn.classList.add('has-update');
@@ -338,6 +358,8 @@ export function initVersionChecker(onToast) {
 
   // Gentle initial check after application hydration (warmup: 8 seconds)
   setTimeout(() => {
-    checkVersionForUpdate();
+    if (document.visibilityState === 'visible') {
+      checkVersionForUpdate();
+    }
   }, 8000);
 }

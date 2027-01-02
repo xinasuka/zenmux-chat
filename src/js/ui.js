@@ -1,8 +1,8 @@
 // js/ui.js
 // DOM component constructors: message bubbles, actions toolbar, web sources card, lightbox, toasts, and title sniffer.
 
-import { el, state, isCurrentConvBusy, esc, formatSize, getHostname, calculateSessionTokens, hasImageGen, isFree, hasReasoning } from './state.js';
-import { renderMd, renderParts } from './markdown.js';
+import { el, state, isCurrentConvBusy, esc, formatSize, getHostname, calculateSessionTokens, hasImageGen, isFree, hasReasoning, isSafeUrl } from './state.js';
+import { renderMd } from './markdown.js';
 import { createAudioPlayerDrawer, stopGlobalAudio } from './tts.js';
 import { ZenMuxDB } from './db.js';
 import { findCompactionWatermarkIndex } from './compaction.js';
@@ -20,20 +20,62 @@ export function toast(msg, type) {
   }, 4000);
 }
 
-export function fallbackCopy(text) {
+const activeThreadObjectUrls = new Set();
+
+export function registerThreadObjectUrl(url) {
+  if (url && typeof url === 'string' && url.startsWith('blob:')) {
+    activeThreadObjectUrls.add(url);
+  }
+  return url;
+}
+
+export function revokeThreadObjectUrls() {
+  for (const url of activeThreadObjectUrls) {
+    try { URL.revokeObjectURL(url); } catch (_) {}
+  }
+  activeThreadObjectUrls.clear();
+}
+
+export function legacyCopy(text) {
+  const previousFocus = document.activeElement;
   const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
+  ta.value = String(text || '');
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;inset-block-start:0;opacity:0;pointer-events:none';
   document.body.appendChild(ta);
   ta.select();
   try {
-    document.execCommand('copy');
+    return typeof document.execCommand === 'function' ? document.execCommand('copy') : false;
+  } catch (_) {
+    return false;
+  } finally {
+    ta.remove();
+    if (previousFocus && typeof previousFocus.focus === 'function') {
+      try { previousFocus.focus({ preventScroll: true }); } catch (_) {}
+    }
+  }
+}
+
+export async function copyText(text) {
+  const value = String(text ?? '');
+  if (!value) return false;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch (_) {
+    // Fall through to legacyCopy when Clipboard API is unavailable or denied
+  }
+  return legacyCopy(value);
+}
+
+export function fallbackCopy(text) {
+  if (legacyCopy(text)) {
     toast(t('common.copied') || '已复制到剪贴板', 'info');
-  } catch (e) {
+  } else {
     toast(t('common.copyFailed') || '复制失败，请手动长按复制', 'error');
   }
-  document.body.removeChild(ta);
 }
 
 export function openLightbox(src) {
@@ -361,7 +403,7 @@ export function updateActivityTraceElement(details, { trace, reasoning, thinking
 
   // 1. Update persistent <summary> children ONLY when content/state changes (zero flicker, instant clicks)
   const runningTool = isLive && hasTrace
-    ? [...trace].reverse().find((s) => s && s.kind === 'tool' && s.status === 'running')
+    ? trace.findLast((s) => s && s.kind === 'tool' && s.status === 'running')
     : null;
 
   let labelText = '';
@@ -552,9 +594,10 @@ export function createSourcesListElement(sources) {
   list.className = 'sources-list';
   (sources || []).forEach((s, idx) => {
     if (!s || !s.url) return;
+    const safeHref = isSafeUrl(s.url) ? s.url : '#';
     const link = document.createElement('a');
     link.className = 'source-item';
-    link.href = s.url;
+    link.href = safeHref;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
 
@@ -970,7 +1013,7 @@ export function createArtifactsElement(artifacts) {
           preview.innerHTML = `<div class="artifact-image-expired">${esc(t('chat.artifactExpired'))}</div>`;
           return;
         }
-        const url = URL.createObjectURL(rec.blob);
+        const url = registerThreadObjectUrl(URL.createObjectURL(rec.blob));
         imgEl.src = url;
         imgEl.addEventListener('click', () => openLightbox(url));
       }).catch(() => {
@@ -1141,7 +1184,7 @@ export function bubble(role, content, images, reasoning, files, displayContent, 
         const fetchRecord = imageMeta.imageId ? ZenMuxDB.getImage(imageMeta.imageId) : Promise.resolve(null);
         fetchRecord.then((rec) => {
           if (rec && rec.blob) {
-            const src = URL.createObjectURL(rec.blob);
+            const src = registerThreadObjectUrl(URL.createObjectURL(rec.blob));
             const card = createImageCard({
               src,
               blob: rec.blob,
@@ -1526,7 +1569,7 @@ export function initParamPickers() {
     }
 
     function renderEffortSlider() {
-      panel.innerHTML = '';
+      panel.replaceChildren();
 
       const header = document.createElement('div');
       header.className = 'effort-slider-header';
@@ -1641,7 +1684,7 @@ export function initParamPickers() {
         renderEffortSlider();
         return;
       }
-      panel.innerHTML = '';
+      panel.replaceChildren();
       Array.from(sel.options).forEach((opt) => {
         const item = document.createElement('div');
         item.className = 'param-picker-item';
@@ -1998,7 +2041,7 @@ export function initSettingsPickers() {
       sheetTitle.textContent = currentTitle || t('settings.selectOption');
       sheetClose.setAttribute('aria-label', t('common.close'));
 
-      listContainer.innerHTML = '';
+      listContainer.replaceChildren();
       const children = Array.from(sel.children);
       const hasOptgroups = children.some((c) => c.tagName === 'OPTGROUP');
 

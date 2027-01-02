@@ -20,6 +20,11 @@ This document outlines the mandatory engineering standards, development lifecycl
 - **One-Way Data Flow**: Reactive sync helpers must read from the observed source element and write only to separate derived UI elements (e.g., `sel` -> `btn`), never back to the observed element.
 - **Read Full Binding Scope First**: Before editing any DOM sync helper, inspect every `MutationObserver` and `addEventListener` attached to the same elements in that module.
 
+### 1.4 Browser Support & Modern Web Policy
+- **Baseline Widely Available**: Features such as `<dialog>`, `color-scheme`, `light-dark()`, `@layer`, `:has()`, `@container`, `dvh`/`svh`, `inert`, `replaceChildren()`, `AbortSignal.timeout()`/`any()`, `toSorted()`/`findLast()`, and `structuredClone()` are used natively without fallbacks.
+- **Baseline Newly Available & Limited Availability**: Features such as `popover`, `closedby="any"`, `field-sizing: content`, `scrollbar-color`, `position-area`, `@starting-style`, `transition-behavior: allow-discrete`, `interpolate-size`, `::details-content`, `content-visibility: auto`, `document.startViewTransition()`, `scheduler.yield()`, and `scroll-state` container queries are adopted with progressive enhancement or lightweight zero-dependency JS/CSS fallbacks (no external polyfill npm packages; preserve Capacitor WebView and iOS Safari compatibility).
+- **Modern Web Guidance Standards**: Prefer `replaceChildren()` over `innerHTML = ''`, validate all URL schemes and `postMessage` origins, guard all custom `Enter`/`Escape` text handlers with `isImeComposing(e)` (`e.isComposing || e.keyCode === 229`), prefer top-layer `<dialog>`/`popover` over ad-hoc `z-index` stacking, maintain visible `:focus-visible` indicators, and honor `prefers-reduced-motion` and `forced-colors`.
+
 ---
 
 ## 2. Semantic Versioning & Git Commit Protocol

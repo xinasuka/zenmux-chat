@@ -73,7 +73,6 @@ export const el = {
   searchDepth: $('search-depth'),
 
   imageParamsGroup: $('image-params-group'),
-  imageBar: $('image-params-group'),
   imageSize: $('image-size'),
   imageQuality: $('image-quality'),
   imageBackground: $('image-bg'),
@@ -256,6 +255,25 @@ export function esc(s) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+export function isSafeUrl(url, { allowDataImage = false } = {}) {
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (allowDataImage && /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch (_) {
+    return false;
+  }
+}
+
+export function isImeComposing(e) {
+  return Boolean(e && (e.isComposing || e.keyCode === 229));
 }
 
 export function hasImageGen(m) {

@@ -72,8 +72,18 @@ const PAUSE_ICON_SVG = '<svg class="tts-icon-pause" width="14" height="14" viewB
 const SPINNER_ICON_SVG = '<svg class="spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg>';
 const CLOSE_ICON_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
 
-// 会话级音频 Blob 二进制内存缓存，避免拖拽寻轨、暂停恢复或重复播放时发起二次网络请求
+// 会话级音频 Blob 二进制内存缓存 (LRU, 上限 20)，避免拖拽寻轨、暂停恢复或重复播放时发起二次网络请求
+const MAX_TTS_CACHE_ENTRIES = 20;
 const audioBlobCache = new Map();
+
+function cacheAudioBlob(key, blob) {
+  if (audioBlobCache.has(key)) audioBlobCache.delete(key);
+  audioBlobCache.set(key, blob);
+  while (audioBlobCache.size > MAX_TTS_CACHE_ENTRIES) {
+    const oldestKey = audioBlobCache.keys().next().value;
+    audioBlobCache.delete(oldestKey);
+  }
+}
 
 /**
  * 清理 Markdown 标记，仅保留适合语音朗读的纯文本流
@@ -278,7 +288,7 @@ export function pcmToWav(pcmBuffer, sampleRate = 24000, numChannels = 1, bitsPer
 /**
  * 调用 /api/tts 边缘网关流式获取 Server-Sent Events (SSE) 音频分片并聚合成 WAV 容器
  */
-export async function fetchCloudTTSAudio(text, model = 'google/gemini-3.1-flash-tts-preview', voice = 'Kore', onProgress = null) {
+export async function fetchCloudTTSAudio(text, model = 'google/gemini-3.1-flash-tts-preview', voice = 'Kore', onProgress = null, signal = undefined) {
   const gateToken = state.token || localStorage.getItem(LS.token) || localStorage.getItem('zm.token') || '';
   const headers = {
     'Content-Type': 'application/json'
@@ -297,7 +307,8 @@ export async function fetchCloudTTSAudio(text, model = 'google/gemini-3.1-flash-
       voice,
       response_format: 'pcm',
       stream: true
-    })
+    }),
+    signal,
   });
 
   if (!response.ok) {
@@ -483,8 +494,10 @@ export function createAudioPlayerDrawer(msg, onClose, onToast) {
     localStorage.setItem(LS.ttsVoice, selectedCloudVoice);
   }
 
+  let cloudAbortController = null;
+
   function populateCloudVoices() {
-    voiceSelect.innerHTML = '';
+    voiceSelect.replaceChildren();
     availableVoices.forEach((v) => {
       const opt = document.createElement('option');
       opt.value = v.id;
@@ -504,11 +517,19 @@ export function createAudioPlayerDrawer(msg, onClose, onToast) {
   }
 
   function stopCloudSpeech() {
+    if (cloudAbortController) {
+      try { cloudAbortController.abort(); } catch (_) {}
+      cloudAbortController = null;
+    }
     if (htmlAudio) {
       try {
         htmlAudio.pause();
         htmlAudio.currentTime = 0;
       } catch (_) {}
+    }
+    if (currentAudioBlobUrl) {
+      try { URL.revokeObjectURL(currentAudioBlobUrl); } catch (_) {}
+      currentAudioBlobUrl = null;
     }
     isPlaying = false;
     isPaused = false;
@@ -561,13 +582,18 @@ export function createAudioPlayerDrawer(msg, onClose, onToast) {
     try {
       let blob = audioBlobCache.get(cacheKey);
       if (!blob) {
+        if (cloudAbortController) {
+          try { cloudAbortController.abort(); } catch (_) {}
+        }
+        cloudAbortController = new AbortController();
         blob = await fetchCloudTTSAudio(fullText, activeModel, selectedCloudVoice, ({ totalBytes, sampleRate }) => {
           if (isBuffering && durTimeSpan) {
             const estSeconds = Math.max(0, Math.floor(totalBytes / ((sampleRate || 24000) * 2)));
             durTimeSpan.textContent = formatAudioTime(estSeconds);
           }
-        });
-        audioBlobCache.set(cacheKey, blob);
+        }, cloudAbortController.signal);
+        cloudAbortController = null;
+        cacheAudioBlob(cacheKey, blob);
       }
 
       isBuffering = false;
@@ -623,6 +649,7 @@ export function createAudioPlayerDrawer(msg, onClose, onToast) {
     } catch (err) {
       isBuffering = false;
       updatePlayIcon(false);
+      if (err && err.name === 'AbortError') return;
       const errMsg = err.message || (state.lang === 'en' ? 'Speech synthesis request failed' : '语音合成请求失败');
       if (onToast) onToast(errMsg, 'error');
       console.error('[TTS] Cloud synthesis failed:', err);
@@ -638,7 +665,7 @@ export function createAudioPlayerDrawer(msg, onClose, onToast) {
       return;
     }
     const voices = getCuratedSpeechVoices();
-    voiceSelect.innerHTML = '';
+    voiceSelect.replaceChildren();
     if (!voices.length) {
       const opt = document.createElement('option');
       opt.value = '';

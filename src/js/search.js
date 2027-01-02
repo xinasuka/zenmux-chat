@@ -441,8 +441,7 @@ export function getRecentGrouped(convs, { limit = 30, now = Date.now() } = {}) {
 
   const sorted = convs
     .filter((c) => c && c.id)
-    .slice()
-    .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
+    .toSorted((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
     .slice(0, limit);
 
   for (const c of sorted) {

@@ -1,11 +1,11 @@
 // js/app.js
 // Main entrypoint and orchestrator for ZenMux Chat.
 
-import { el, state, LS, uid, formatSize, getHostname, APP_VERSION, DEFAULT_ASR_MODEL, esc, hasImageGen, isFree, hasReasoning, getActiveSession, isConvBusy, isCurrentConvBusy, hasAnyActiveSession } from './state.js';
+import { el, state, LS, uid, formatSize, getHostname, APP_VERSION, DEFAULT_ASR_MODEL, esc, hasImageGen, isFree, hasReasoning, getActiveSession, isConvBusy, isCurrentConvBusy, hasAnyActiveSession, isImeComposing } from './state.js';
 import { ZenMuxDB } from './db.js';
 import { initTheme, applyTheme, syncThemePillsUI } from './theme.js';
 import { MemoryStore, MAX_MEMORY_ITEMS } from './memory.js';
-import { toast, bubble, applyCompactionToThreadDom, openLightbox, closeLightbox, TitleExtractor, updateSidebarFooter, initParamPickers, syncParamPicker, closeAllParamPickers, initSettingsPickers, syncSettingsPicker, closeAllSettingsPickers } from './ui.js';
+import { toast, bubble, applyCompactionToThreadDom, openLightbox, closeLightbox, TitleExtractor, updateSidebarFooter, initParamPickers, syncParamPicker, closeAllParamPickers, initSettingsPickers, syncSettingsPicker, closeAllSettingsPickers, copyText, revokeThreadObjectUrls } from './ui.js';
 import { renderAttachmentsTray, processIncomingFiles } from './attachments.js';
 import { executeAssistantStream, executeImageGeneration, detachSessionDom, mountActiveSession, abortSession, abortAllSessions, flushActiveSessionsToDB } from './chat.js';
 import { reconcileCompactionAfterTruncation } from './compaction.js';
@@ -224,7 +224,7 @@ export { hasImageGen, isFree, hasReasoning };
 export function fillModels(list) {
   if (!el.model) return;
   state.rawModelList = list;
-  el.model.innerHTML = '';
+  el.model.replaceChildren();
   state.modelMeta = {};
   const ph = document.createElement('option');
   ph.value = '';
@@ -475,7 +475,7 @@ function createModelGroupSection(title, models, isImage = false) {
 
 export function renderCustomModelPicker(imageModels, textGroups) {
   if (!el.modelPickerList) return;
-  el.modelPickerList.innerHTML = '';
+  el.modelPickerList.replaceChildren();
 
   if (imageModels.length > 0) {
     const sec = createModelGroupSection(t('models.imageGenGroup'), imageModels, true);
@@ -743,7 +743,7 @@ export function renderPluginsModalList(filterQuery) {
     return name.includes(q) || desc.includes(q) || provider.includes(q) || id.includes(q);
   });
 
-  el.pluginsList.innerHTML = '';
+  el.pluginsList.replaceChildren();
 
   if (filtered.length === 0) {
     const emptyEl = document.createElement('div');
@@ -920,7 +920,7 @@ export function renderSearchResults(rawQuery = '') {
     el.searchModalClear.classList.toggle('hide', !query);
   }
 
-  el.searchModalResults.innerHTML = '';
+  el.searchModalResults.replaceChildren();
   searchRenderedItems = [];
   searchActiveIndex = 0;
 
@@ -1123,7 +1123,7 @@ export function renderMemoryManagerUI() {
     el.settingsMemoryCount.textContent = `${t('settings.memoryCount', { count: list.length })}${state.lang === 'en' ? ` (Max ${MAX_MEMORY_ITEMS})` : ` (上限 ${MAX_MEMORY_ITEMS} 条)`}`;
   }
 
-  el.settingsMemoryList.innerHTML = '';
+  el.settingsMemoryList.replaceChildren();
   if (list.length === 0) {
     el.settingsMemoryList.innerHTML = `<div class="memory-empty-state">${t('settings.memoryEmpty')}</div>`;
     return;
@@ -1204,8 +1204,9 @@ export function renderMemoryManagerUI() {
       }
       if (input) {
         input.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape') {
+          if (e.key === 'Escape' && !isImeComposing(e)) {
             e.preventDefault();
+            e.stopPropagation();
             renderViewMode();
           }
         });
@@ -1220,7 +1221,7 @@ export function renderMemoryManagerUI() {
 export function syncSettingsTtsVoiceOptions(modelId, targetVoiceId = null) {
   if (!el.settingsTtsVoice) return;
   const voices = getVoicesForModel(modelId);
-  el.settingsTtsVoice.innerHTML = '';
+  el.settingsTtsVoice.replaceChildren();
   voices.forEach((v) => {
     const opt = document.createElement('option');
     opt.value = v.id;
@@ -1401,7 +1402,7 @@ export function togglePinConversation(c) {
 export function renderConvList(opts = {}) {
   if (!el.convList) return;
   if (!opts.force && el.convList.querySelector('.conv-edit-input')) return;
-  el.convList.innerHTML = '';
+  el.convList.replaceChildren();
 
   if (!state.sidebarSections) {
     state.sidebarSections = {
@@ -1511,7 +1512,7 @@ export function renderConvList(opts = {}) {
         isEditing = false;
         input.removeEventListener('blur', commitEdit);
         const val = input.value.trim();
-        row.innerHTML = '';
+        row.replaceChildren();
         if (val && val !== c.title) {
           c.title = val;
           c.customTitle = true;
@@ -1524,14 +1525,14 @@ export function renderConvList(opts = {}) {
         if (!isEditing) return;
         isEditing = false;
         input.removeEventListener('blur', commitEdit);
-        row.innerHTML = '';
+        row.replaceChildren();
         renderConvList({ force: true });
       }
 
       input.addEventListener('keydown', (e) => {
-        if (e.isComposing) return;
+        if (isImeComposing(e)) return;
         if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
-        else if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
       });
       input.addEventListener('blur', commitEdit);
       input.addEventListener('click', (e) => e.stopPropagation());
@@ -1545,7 +1546,7 @@ export function renderConvList(opts = {}) {
       editActions.appendChild(saveBtn);
       editActions.appendChild(cancelBtn);
 
-      row.innerHTML = '';
+      row.replaceChildren();
       row.appendChild(input);
       row.appendChild(editActions);
       setTimeout(() => { input.focus(); input.select(); }, 20);
@@ -1772,8 +1773,9 @@ export function renderThread() {
   const c = state.currentConv;
   if (!el.threadInner) return;
   if (state.currentId) detachSessionDom(state.currentId);
+  revokeThreadObjectUrls();
   import('./share.js').then(({ exitThreadShareMode }) => exitThreadShareMode()).catch(() => {});
-  el.threadInner.innerHTML = '';
+  el.threadInner.replaceChildren();
 
   const hasActive = Boolean(c && isConvBusy(c.id));
   if ((!c || !c.messages || !c.messages.length) && !hasActive) {
@@ -2150,7 +2152,8 @@ function initEventListeners() {
   if (el.input) {
     el.input.addEventListener('input', () => { saveCurrentDraft(); autoGrow(); syncSend(); });
     el.input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        if (isImeComposing(e)) return;
         e.preventDefault();
         send();
       }
@@ -2361,6 +2364,7 @@ function initEventListeners() {
       }, 50);
     });
     el.searchModalInput.addEventListener('keydown', (e) => {
+      if (isImeComposing(e)) return;
       if (e.key === 'ArrowDown') {
         if (!searchRenderedItems.length) return;
         e.preventDefault();
@@ -2371,7 +2375,7 @@ function initEventListeners() {
         e.preventDefault();
         searchActiveIndex = (searchActiveIndex - 1 + searchRenderedItems.length) % searchRenderedItems.length;
         updateSearchActiveRow(true);
-      } else if (e.key === 'Enter' && !searchIsComposing) {
+      } else if (e.key === 'Enter') {
         e.preventDefault();
         if (searchDebounceTimer) {
           clearTimeout(searchDebounceTimer);
@@ -2525,6 +2529,7 @@ function initEventListeners() {
   if (el.settingsMemoryInput) {
     el.settingsMemoryInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
+        if (isImeComposing(e)) return;
         e.preventDefault();
         handleManualAddMemory();
       }
@@ -2613,9 +2618,7 @@ function initEventListeners() {
       if (el.lightbox && !el.lightbox.classList.contains('hide')) closeLightbox();
       else if (el.searchModalBackdrop && !el.searchModalBackdrop.classList.contains('hide')) closeSearchModal();
       else if (el.settingsModalBackdrop && !el.settingsModalBackdrop.classList.contains('hide')) closeSettingsModal();
-      else if (el.shareModal && el.shareModal.classList.contains('open')) {
-        import('./share.js').then(({ closeShareModal }) => closeShareModal());
-      } else if (state.activeView === 'plugins') {
+      else if (state.activeView === 'plugins') {
         closePluginsPage();
       }
     }
@@ -2666,20 +2669,33 @@ function initEventListeners() {
     }
   });
 
-  // Gate form
-  if (el.gateGo) el.gateGo.addEventListener('click', submitGate);
-  if (el.gateInput) {
-    el.gateInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); submitGate(); }
+  // Gate form (semantic <form> handles native Enter submission & IME safety cleanly)
+  const gateForm = document.getElementById('gate-form');
+  if (gateForm) {
+    gateForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitGate();
     });
+  } else {
+    if (el.gateGo) el.gateGo.addEventListener('click', submitGate);
+    if (el.gateInput) {
+      el.gateInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          if (isImeComposing(e)) return;
+          e.preventDefault();
+          submitGate();
+        }
+      });
+    }
   }
 
   // Handle direct cross-window postMessage import from opened snapshot
   window.addEventListener('message', (e) => {
+    if (e.origin !== window.location.origin) return;
     if (e.data && e.data.type === 'ZENCHAT_SNAPSHOT_IMPORT' && e.data.rawJson) {
       try {
         if (e.source && typeof e.source.postMessage === 'function') {
-          e.source.postMessage({ type: 'ZENCHAT_IMPORT_ACK' }, e.origin || '*');
+          e.source.postMessage({ type: 'ZENCHAT_IMPORT_ACK' }, window.location.origin);
         }
       } catch (_) {}
       importConversationFromJson(e.data.rawJson);
