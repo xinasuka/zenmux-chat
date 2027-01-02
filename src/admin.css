@@ -21,12 +21,13 @@
 }
 :root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
 :root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
-[data-theme="light"] { color-scheme: light; }
+:root[data-theme="light"] { color-scheme: light; }
 
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  scrollbar-width: thin;
 }
 
 body {
@@ -697,6 +698,10 @@ dialog.modal-overlay {
   width: 100%;
   overscroll-behavior: contain;
 }
+dialog.modal-overlay:not([open]) {
+  display: none !important;
+  pointer-events: none;
+}
 dialog.modal-overlay[open] {
   display: block;
   opacity: 1;
@@ -708,20 +713,13 @@ dialog.modal-overlay::backdrop {
   overscroll-behavior: contain;
 }
 @media (prefers-reduced-motion: no-preference) {
-  dialog.modal-overlay {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
-    transition-property: opacity, transform, display, overlay;
-    transition-duration: 0.2s;
-    transition-timing-function: ease-out;
-    transition-behavior: allow-discrete;
-  }
   dialog.modal-overlay[open] {
     opacity: 1;
     transform: translateY(0) scale(1);
+    transition: opacity 0.16s ease-out, transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
     @starting-style {
       opacity: 0;
-      transform: translateY(8px) scale(0.98);
+      transform: translateY(6px) scale(0.985);
     }
   }
 }

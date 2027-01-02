@@ -2219,7 +2219,6 @@
   body.is-gated #sidebar-resizer,
   body.is-gated #main,
   body.is-gated .modal-backdrop,
-  body.is-gated .settings-modal,
   body.is-gated .lightbox,
   body.is-gated #toast {
     display: none !important;
@@ -3487,10 +3486,6 @@
   }
 
   /* Footer & Action Buttons */
-  .settings-modal-footer{
-    display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px;
-    border-top:1px solid var(--line-soft);flex-shrink:0;
-  }
   .settings-footer-left{
     display:flex;align-items:center;gap:4px;
   }
@@ -3760,7 +3755,7 @@
     box-sizing: border-box;
     overflow: hidden;
   }
-  [data-theme="light"] .settings-picker-panel {
+  :root[data-theme="light"] .settings-picker-panel {
     background: #FAF9F5;
     box-shadow: 0 16px 40px -8px rgba(45,35,25,.22), 0 2px 8px rgba(45,35,25,.08);
     border-color: var(--line);
@@ -3795,7 +3790,7 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 2px;
+    padding: 6px;
   }
 
   /* Option Groups & Items */
@@ -4053,7 +4048,7 @@
       background: var(--bg-elev) !important;
       overflow: hidden !important;
     }
-    [data-theme="light"] .settings-picker-panel {
+    :root[data-theme="light"] .settings-picker-panel {
       background: #FAF9F5 !important;
       border-color: var(--line) !important;
       box-shadow: 0 -12px 48px rgba(45,35,25,.22) !important;
@@ -4115,11 +4110,6 @@
     .settings-textarea {
       min-height: 80px !important;
       font-size: 14px !important;
-    }
-    .settings-modal-footer {
-      flex: 0 0 auto !important;
-      padding-top: 10px !important;
-      border-top: 1px solid var(--line-soft) !important;
     }
     .settings-version-card {
       display: flex !important;
@@ -4935,7 +4925,7 @@ dialog.confirm-dialog {
   @supports (position-area: block-end) {
     .settings-picker-panel[popover]:is(:popover-open, .\:popover-open) {
       inset: auto;
-      position-area: block-end span-inline-end;
+      position-area: block-end span-inline-start;
       position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
       min-width: 240px;
       max-width: min(420px, 92dvw);

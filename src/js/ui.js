@@ -1965,7 +1965,7 @@ export function initSettingsPickers() {
   const selects = document.querySelectorAll('.settings-select');
   if (!selects.length) return;
 
-  const modalBody = document.querySelector('.settings-view') || document.querySelector('.settings-modal-body');
+  const modalBody = document.querySelector('.settings-view');
 
   selects.forEach((sel) => {
     if (sel.dataset.hasSettingsPicker) return;
