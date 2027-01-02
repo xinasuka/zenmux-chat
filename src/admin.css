@@ -1,18 +1,27 @@
 :root {
-  --bg: #090a0f;
-  --card-bg: rgba(18, 20, 29, 0.75);
-  --card-border: rgba(255, 255, 255, 0.08);
-  --card-border-hover: rgba(99, 102, 241, 0.4);
-  --text: #f8fafc;
-  --text-muted: #94a3b8;
-  --primary: #6366f1;
-  --primary-hover: #4f46e5;
-  --success: #10b981;
-  --success-bg: rgba(16, 185, 129, 0.12);
-  --danger: #ef4444;
-  --danger-bg: rgba(239, 68, 68, 0.12);
+  color-scheme: light dark;
+  --bg: light-dark(#FAF9F5, #090a0f);
+  --surface-header: light-dark(rgba(250, 249, 245, 0.88), rgba(9, 10, 15, 0.82));
+  --card-bg: light-dark(rgba(255, 255, 255, 0.92), rgba(18, 20, 29, 0.78));
+  --card-border: light-dark(rgba(60, 50, 40, 0.12), rgba(255, 255, 255, 0.08));
+  --text: light-dark(#1F1E1B, #f8fafc);
+  --text-muted: light-dark(#5f5c51, #94a3b8);
+  --primary: light-dark(#CC785C, #6366f1);
+  --primary-hover: light-dark(#B86549, #4f46e5);
+  --accent-soft: light-dark(rgba(204, 120, 92, 0.12), rgba(99, 102, 241, 0.16));
+  --accent-border: light-dark(rgba(204, 120, 92, 0.35), rgba(99, 102, 241, 0.32));
+  --success: light-dark(#15803d, #10b981);
+  --success-bg: light-dark(rgba(21, 128, 61, 0.1), rgba(16, 185, 129, 0.12));
+  --danger: light-dark(#b91c1c, #ef4444);
+  --danger-bg: light-dark(rgba(185, 28, 28, 0.1), rgba(239, 68, 68, 0.12));
+  --scrollbar-thumb: light-dark(rgba(90, 85, 75, 0.45), rgba(165, 165, 180, 0.42));
+  --scrollbar-track: transparent;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  accent-color: var(--primary);
 }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+:root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+[data-theme="light"] { color-scheme: light; }
 
 * {
   box-sizing: border-box;
@@ -25,18 +34,20 @@ body {
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   min-height: 100vh;
+  min-height: 100dvh;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   display: flex;
   flex-direction: column;
   background-image:
     radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.12) 0%, transparent 40%),
     radial-gradient(circle at 85% 85%, rgba(139, 92, 246, 0.1) 0%, transparent 40%);
-  background-attachment: fixed;
 }
 
 /* 顶部导航 */
 .admin-header {
   border-bottom: 1px solid var(--card-border);
-  background: rgba(9, 10, 15, 0.8);
+  background: var(--surface-header);
+  padding-top: env(safe-area-inset-top, 0px);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   position: sticky;
@@ -180,7 +191,7 @@ body {
   padding: 10px 14px;
   color: var(--text);
   font-size: 14px;
-  outline: none;
+  
   transition: all 0.2s;
 }
 
@@ -660,4 +671,131 @@ tr:hover td {
 .key-toggle-btn:hover {
   color: var(--text);
   background: rgba(255, 255, 255, 0.08);
+}
+
+
+/* ---------- Modern Web Guidance Enhancements (Admin) ---------- */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.form-input:user-invalid {
+  border-color: var(--danger);
+}
+.form-input:user-valid {
+  border-color: var(--success);
+}
+
+dialog.modal-overlay {
+  display: none;
+  margin: auto;
+  border: none;
+  background: transparent;
+  padding: 16px;
+  max-width: min(460px, calc(100% - 24px));
+  width: 100%;
+  overscroll-behavior: contain;
+}
+dialog.modal-overlay[open] {
+  display: block;
+  opacity: 1;
+}
+dialog.modal-overlay::backdrop {
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.modal-overlay {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 0.2s;
+    transition-timing-function: ease-out;
+    transition-behavior: allow-discrete;
+  }
+  dialog.modal-overlay[open] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    @starting-style {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+}
+
+.table-container {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  overscroll-behavior-x: contain;
+}
+@supports not (scrollbar-color: auto) {
+  .table-container::-webkit-scrollbar { width: 8px; height: 8px; }
+  .table-container::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --scrollbar-thumb: CanvasText;
+    --scrollbar-track: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.modal-overlay {
+    transform: none;
+    transition-duration: 0.1s;
+  }
+  .toast,
+  .modal-card {
+    animation-duration: 0.01ms;
+  }
+}
+
+@media (max-width: 640px) {
+  .nav-container {
+    padding: 12px max(14px, env(safe-area-inset-right, 0px)) 12px max(14px, env(safe-area-inset-left, 0px));
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .admin-main {
+    padding: 16px max(12px, env(safe-area-inset-right, 0px)) max(24px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  }
+  .login-wrapper {
+    margin: 40px auto;
+    padding: 24px 18px;
+  }
+  .create-form,
+  .new-token-banner,
+  .endpoint-grid,
+  .table-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .endpoint-grid {
+    display: flex;
+  }
+  .admin-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  .admin-tab {
+    flex: 0 0 auto;
+    min-height: 44px;
+  }
+  .form-input,
+  .btn-primary,
+  .btn-secondary,
+  .btn-action {
+    font-size: max(1rem, 1em);
+    min-height: 44px;
+  }
+  .new-token-val {
+    font-size: 1rem;
+    word-break: break-all;
+  }
+  th, td {
+    white-space: nowrap;
+  }
 }

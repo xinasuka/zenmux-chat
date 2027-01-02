@@ -4,6 +4,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
   <title>ZenChat</title>
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="mobile-web-app-capable" content="yes">
@@ -20,6 +22,8 @@
     (function () {
       try {
         var m = localStorage.getItem('zm.theme.mode') || localStorage.getItem('zm.theme') || 'auto';
+        var csMeta = document.querySelector('meta[name="color-scheme"]');
+        if (csMeta) csMeta.content = (m === 'light' || m === 'dark') ? m : 'light dark';
         var isLight = m === 'light' || (m === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
         if (isLight) {
           document.documentElement.setAttribute('data-theme', 'light');
