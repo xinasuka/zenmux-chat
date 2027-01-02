@@ -371,8 +371,10 @@ export const TRANSLATIONS = {
 
       catGeneral: '常规',
       catPersonalization: '个性化',
-      catVoice: '语音与音频',
+      catVoice: '语音',
       catAbout: '关于',
+      groupPreferences: '偏好',
+      groupBehavior: '分享与检索',
       resetSettings: '重置',
       clearInstructions: '清空指令',
       clearInstructionsConfirm: '确定要清空自定义指令吗？',
@@ -867,8 +869,10 @@ export const TRANSLATIONS = {
 
       catGeneral: 'General',
       catPersonalization: 'Personalization',
-      catVoice: 'Voice & Audio',
+      catVoice: 'Voice',
       catAbout: 'About',
+      groupPreferences: 'Preferences',
+      groupBehavior: 'Behavior',
       resetSettings: 'Reset',
       clearInstructions: 'Clear Instructions',
       clearInstructionsConfirm: 'Clear your custom instructions?',

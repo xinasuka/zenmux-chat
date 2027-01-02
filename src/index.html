@@ -228,6 +228,303 @@
         <div id="plugins-list" class="plugins-grid"></div>
       </div>
     </section>
+    <section id="settings-modal" class="settings-view hide" aria-labelledby="settings-modal-title">
+      <div class="settings-shell">
+        <div class="settings-page-header">
+          <h1 id="settings-modal-title" class="settings-page-title" tabindex="-1" data-i18n="settings.title">Settings</h1>
+          <button id="settings-close" class="modal-close-btn" type="button" title="Close (Esc)" data-i18n-title="settings.closeTooltip" aria-label="Close" data-i18n-aria="common.close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="settings-layout">
+          <nav class="settings-nav" role="tablist" aria-label="Settings sections">
+            <button id="settings-tab-general" class="settings-nav-btn active" type="button" role="tab" aria-selected="true" aria-controls="settings-panel-general" tabindex="0" data-settings-tab="general" data-i18n="settings.catGeneral">General</button>
+            <button id="settings-tab-personalization" class="settings-nav-btn" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-personalization" tabindex="-1" data-settings-tab="personalization" data-i18n="settings.catPersonalization">Personalization</button>
+            <button id="settings-tab-voice" class="settings-nav-btn" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-voice" tabindex="-1" data-settings-tab="voice" data-i18n="settings.catVoice">Voice</button>
+            <button id="settings-tab-about" class="settings-nav-btn" type="button" role="tab" aria-selected="false" aria-controls="settings-panel-about" tabindex="-1" data-settings-tab="about" data-i18n="settings.catAbout">About</button>
+          </nav>
+
+          <div class="settings-content">
+            <!-- Tab: General -->
+            <div id="settings-panel-general" class="settings-tab-panel" role="tabpanel" aria-labelledby="settings-tab-general" data-settings-panel="general">
+              <div class="settings-group">
+                <h2 class="settings-group-heading" data-i18n="settings.groupPreferences">Preferences</h2>
+
+                <div class="settings-section settings-row">
+                  <div class="settings-section-header">
+                    <label class="settings-section-title" data-i18n="settings.languageTitle">Interface Language</label>
+                    <span class="settings-section-hint" data-i18n="settings.languageHint">Select interface display language</span>
+                  </div>
+                  <div class="theme-segmented-group lang-segmented-group">
+                    <button type="button" id="lang-pill-zh" class="theme-pill" data-lang="zh">
+                      <span data-i18n="settings.langZh">简体中文</span>
+                    </button>
+                    <button type="button" id="lang-pill-en" class="theme-pill" data-lang="en">
+                      <span data-i18n="settings.langEn">English</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="settings-section settings-row">
+                  <div class="settings-section-header">
+                    <label class="settings-section-title" data-i18n="settings.appearanceTitle">Appearance</label>
+                    <span class="settings-section-hint" data-i18n="settings.appearanceHint">Choose your preferred display theme</span>
+                  </div>
+                  <div class="theme-segmented-group">
+                    <button type="button" id="theme-pill-dark" class="theme-pill" data-theme-option="dark">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                      </svg>
+                      <span data-i18n="settings.themeDark">Dark Mode</span>
+                    </button>
+                    <button type="button" id="theme-pill-light" class="theme-pill" data-theme-option="light">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="5"></circle>
+                        <line x1="12" y1="1" x2="12" y2="3"></line>
+                        <line x1="12" y1="21" x2="12" y2="23"></line>
+                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                        <line x1="1" y1="12" x2="3" y2="12"></line>
+                        <line x1="21" y1="12" x2="23" y2="12"></line>
+                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                      </svg>
+                      <span data-i18n="settings.themeLight">Light Mode</span>
+                    </button>
+                    <button type="button" id="theme-pill-auto" class="theme-pill" data-theme-option="auto">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                        <line x1="8" y1="21" x2="16" y2="21"></line>
+                        <line x1="12" y1="17" x2="12" y2="21"></line>
+                      </svg>
+                      <span data-i18n="settings.themeAuto">System</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <h2 class="settings-group-heading" data-i18n="settings.groupBehavior">Behavior</h2>
+
+                <div class="settings-section settings-row">
+                  <div class="settings-section-header">
+                    <label for="settings-share-ttl" class="settings-section-title" data-i18n="settings.shareRetentionTitle">Default Share Retention</label>
+                    <span class="settings-section-hint" data-i18n="settings.shareRetentionHint">Default lifespan for newly created share links, adjustable per share</span>
+                  </div>
+                  <div class="settings-select-wrap">
+                    <select id="settings-share-ttl" class="settings-select">
+                      <option value="7" data-i18n="share.ttl7d" selected>7 Days (Recommended)</option>
+                      <option value="14" data-i18n="share.ttl14d">14 Days</option>
+                      <option value="30" data-i18n="share.ttl30d">30 Days</option>
+                      <option value="0" data-i18n="share.ttlPermanent">Permanent (FIFO Rotated)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="settings-section settings-row">
+                  <div class="settings-section-header">
+                    <label for="search-depth" class="settings-section-title" data-i18n="settings.searchDepthTitle">Web Search Depth</label>
+                    <span class="settings-section-hint" data-i18n="settings.searchDepthHint">Controls how many sources search plugins retrieve per query.</span>
+                  </div>
+                  <div class="settings-select-wrap">
+                    <select id="search-depth" class="settings-select" title="Web Search Depth: Quick, Standard, Deep, or Pro" data-i18n-title="params.searchDepthTitle">
+                      <option value="standard" data-i18n="params.searchDepthStandard">Search Standard</option>
+                      <option value="quick" data-i18n="params.searchDepthQuick">Search Quick</option>
+                      <option value="deep" data-i18n="params.searchDepthDeep">Search Deep</option>
+                      <option value="pro" data-i18n="params.searchDepthPro">Search Pro</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab: Personalization -->
+            <div id="settings-panel-personalization" class="settings-tab-panel hide" role="tabpanel" aria-labelledby="settings-tab-personalization" data-settings-panel="personalization">
+              <div class="settings-section settings-group">
+                <div class="settings-group-heading-row">
+                  <label for="settings-instructions" class="settings-section-title settings-group-title" data-i18n="settings.instructionsTitle">Custom Instructions</label>
+                  <div class="settings-toggle-wrap">
+                    <input type="checkbox" id="settings-instructions-toggle" class="custom-toggle-input" role="switch" switch aria-label="Enable or pause custom instructions" data-i18n-aria="settings.instructionsToggleTitle">
+                    <label for="settings-instructions-toggle" class="custom-toggle-label" title="Enable or pause custom instructions" data-i18n-title="settings.instructionsToggleTitle"></label>
+                  </div>
+                </div>
+                <span class="settings-section-hint" data-i18n="settings.instructionsHint">Tell the AI your background or desired style to follow in every conversation.</span>
+
+                <div class="prompt-chips">
+                  <span class="prompt-chips-label" data-i18n="settings.presetsLabel">Presets:</span>
+                  <button type="button" class="prompt-chip" data-preset="engineer" data-i18n="settings.presetEngineer"
+                    data-prompt="You are a senior full-stack engineer. Follow best practices, providing clean, concise code with clear explanations.">Senior Engineer</button>
+                  <button type="button" class="prompt-chip" data-preset="scholar" data-i18n="settings.presetScholar"
+                    data-prompt="Answer with a rigorous, objective academic tone, focusing on logical deduction and structured analysis.">Rigorous Scholar</button>
+                  <button type="button" class="prompt-chip" data-preset="minimal" data-i18n="settings.presetMinimal"
+                    data-prompt="Be concise and straight to the point without pleasantries. Prioritize bullet points and tables for clarity.">Concise Bullets</button>
+                  <button type="button" class="prompt-chip" data-preset="translator" data-i18n="settings.presetTranslator"
+                    data-prompt="You are a professional bilingual translator. Translate accurately and elegantly with key technical terminology glossaries.">Translator</button>
+                </div>
+
+                <textarea id="settings-instructions" class="settings-textarea" rows="5"
+                  placeholder="e.g., I am a full-stack developer. Provide clear code and core conclusions directly without pleasantries..." data-i18n-placeholder="settings.instructionsPlaceholder"></textarea>
+
+                <div class="settings-textarea-footer">
+                  <span id="settings-char-count" class="char-count">0 characters</span>
+                </div>
+              </div>
+
+              <div class="settings-section settings-group">
+                <div class="settings-group-heading-row">
+                  <label for="settings-memory-toggle" class="settings-section-title settings-group-title" data-i18n="settings.memoryTitle">Long-Term Memory</label>
+                  <div class="settings-toggle-wrap">
+                    <input type="checkbox" id="settings-memory-toggle" class="custom-toggle-input" role="switch" switch aria-label="Enable or disable long-term memory" data-i18n-aria="settings.memoryToggleTitle">
+                    <label for="settings-memory-toggle" class="custom-toggle-label" title="Enable or disable long-term memory" data-i18n-title="settings.memoryToggleTitle"></label>
+                  </div>
+                </div>
+                <span class="settings-section-hint" data-i18n="settings.memoryHint">When enabled, the AI remembers your key preferences across chats. Click any item to edit. Data is saved only in your local browser.</span>
+
+                <div class="memory-manager-box">
+                  <div class="memory-add-row">
+                    <input type="text" id="settings-memory-input" class="memory-input"
+                      placeholder="Enter something for AI to remember (e.g. prefer concise answers, use Python)..." data-i18n-placeholder="settings.memoryPlaceholder">
+                    <button type="button" id="settings-memory-add-btn" class="memory-add-btn" data-i18n="settings.memoryAddBtn">+ Add</button>
+                  </div>
+
+                  <div id="settings-memory-list" class="memory-list"></div>
+
+                  <div class="memory-footer-bar">
+                    <span id="settings-memory-count" class="memory-count-text">0 memories saved</span>
+                    <button type="button" id="settings-memory-clear-btn" class="memory-clear-btn" data-i18n="settings.memoryClearAll">Clear All Memories</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab: Voice -->
+            <div id="settings-panel-voice" class="settings-tab-panel hide" role="tabpanel" aria-labelledby="settings-tab-voice" data-settings-panel="voice">
+              <div class="settings-section settings-group">
+                <h2 class="settings-group-heading">
+                  <label for="settings-asr-model" class="settings-section-title settings-group-title" data-i18n="settings.asrTitle">Speech Recognition (ASR)</label>
+                </h2>
+                <span class="settings-section-hint" data-i18n="settings.asrHint">Triggers on-device VAD noise suppression and high-accuracy cloud ASR when clicking the microphone.</span>
+                <div class="settings-asr-container">
+                  <select id="settings-asr-model" class="settings-select">
+                    <optgroup label="Recommended Chinese Models (High Accuracy · Robust · Cost-Effective)" data-i18n-label="settings.asrOptgroupChinese">
+                      <option value="qwen/qwen-audio-3.1-asr-flash" data-i18n="settings.asrQwen31" selected>Alibaba Qwen-Audio-3.1-ASR-Flash (SOTA · Multilingual & Dialects · Ultra-Low Cost) · Recommended</option>
+                      <option value="bytedance/doubao-seed-asr-2.0" data-i18n="settings.asrDoubao">ByteDance Doubao ASR (Doubao-Seed-ASR-2.0)</option>
+                      <option value="qwen/qwen3-asr-flash" data-i18n="settings.asrQwen">Alibaba Qwen3 ASR Flash (Non-autoregressive ms latency)</option>
+                      <option value="xiaomi/mimo-v2.5-asr" data-i18n="settings.asrMimo">Xiaomi MiMo-V2.5-ASR (Bilingual CN/EN · Noise-robust)</option>
+                    </optgroup>
+                    <optgroup label="Global & Multilingual Models" data-i18n-label="settings.asrOptgroupGlobal">
+                      <option value="x-ai/grok-voice-stt-1.0" data-i18n="settings.asrGrok">xAI Grok Voice STT 1.0 (Word timestamps · High cost-performance)</option>
+                      <option value="openai/gpt-transcribe" data-i18n="settings.asrGpt">OpenAI GPT Transcribe (High accuracy multilingual · Punctuation)</option>
+                      <option value="meta/muse-voice-transcribe-1.0" data-i18n="settings.asrMuse">Meta Muse Voice Transcribe 1.0 (High-Fidelity Multilingual Transcription)</option>
+                    </optgroup>
+                  </select>
+                  <div class="settings-subrow">
+                    <label for="settings-vad-engine" class="settings-sublabel" data-i18n="settings.vadEngineLabel">On-Device VAD:</label>
+                    <select id="settings-vad-engine" class="settings-select settings-subselect">
+                      <option value="energy" data-i18n="settings.vadEngineEnergy">On-Device Energy Adaptive (Built-in · Zero Cost · Instant) · Default</option>
+                      <option value="silero-onnx" data-i18n="settings.vadEngineSilero">Silero Neural Network Engine (ONNX · Superior Noise Rejection · Deep Learning)</option>
+                    </select>
+                  </div>
+                  <div id="settings-vad-badge" class="settings-vad-badge">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                    <span id="settings-vad-status-text" data-i18n="settings.vadStatusText">On-device VAD silence trimming active (cuts ambient noise and dead pauses to lower latency and prevent hallucinations)</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-section settings-group">
+                <h2 class="settings-group-heading">
+                  <label for="settings-tts-model" class="settings-section-title settings-group-title" data-i18n="settings.ttsTitle">Speech Synthesis (TTS)</label>
+                </h2>
+                <span class="settings-section-hint" data-i18n="settings.ttsHint">Voice engine for reading responses aloud, supporting neural cloud voices and local engines.</span>
+                <div class="settings-tts-container">
+                  <select id="settings-tts-model" class="settings-select">
+                    <optgroup label="Recommended Cloud Models (Ultra-Natural · Expressive)" data-i18n-label="settings.ttsOptgroupCloud">
+                      <option value="google/gemini-3.1-flash-tts-preview" data-i18n="settings.ttsGemini">Google Gemini 3.1 Flash TTS Preview (70+ Languages · Expressive) · Recommended</option>
+                      <option value="qwen/qwen-audio-3.0-tts-plus" data-i18n="settings.ttsQwen">Alibaba Qwen-Audio-3.0-TTS-Plus (Premium Chinese & Dialects)</option>
+                      <option value="x-ai/grok-voice-tts-1.0" data-i18n="settings.ttsGrok">xAI Grok Voice TTS 1.0 (Lifelike prosody · Dynamic expression)</option>
+                    </optgroup>
+                    <optgroup label="On-Device Native Engine (Zero Network Cost · Offline)" data-i18n-label="settings.ttsOptgroupLocal">
+                      <option value="browser" data-i18n="settings.ttsBrowserOption" selected>Native Browser Speech (Web Speech API)</option>
+                    </optgroup>
+                  </select>
+                  <div id="settings-tts-voice-row" class="settings-subrow" style="display: none;">
+                    <label for="settings-tts-voice" class="settings-sublabel" data-i18n="settings.ttsVoiceLabel">Voice Tone:</label>
+                    <select id="settings-tts-voice" class="settings-select settings-subselect">
+                      <optgroup label="Google Neural Voices (Gemini)" data-i18n-label="settings.ttsVoiceOptgroupGoogle">
+                        <option value="Kore" data-i18n="settings.ttsVoiceKore" selected>Kore (Natural & Warm Female · Recommended)</option>
+                        <option value="Puck" data-i18n="settings.ttsVoicePuck">Puck (Energetic & Vivid Male)</option>
+                        <option value="Aoede" data-i18n="settings.ttsVoiceAoede">Aoede (Gentle & Elegant Female)</option>
+                        <option value="Fenrir" data-i18n="settings.ttsVoiceFenrir">Fenrir (Deep & Resonant Male)</option>
+                        <option value="Charon" data-i18n="settings.ttsVoiceCharon">Charon (Authoritative Professional Male)</option>
+                      </optgroup>
+                      <optgroup label="xAI Neural Voices (Grok)" data-i18n-label="settings.ttsVoiceOptgroupXai">
+                        <option value="Ara" data-i18n="settings.ttsVoiceAra">Ara (Friendly & Warm Female · Recommended)</option>
+                        <option value="Eve" data-i18n="settings.ttsVoiceEve">Eve (Lively & Crisp Female)</option>
+                        <option value="Leo" data-i18n="settings.ttsVoiceLeo">Leo (Calm & Authoritative Male)</option>
+                        <option value="Rex" data-i18n="settings.ttsVoiceRex">Rex (Confident & Articulate Male)</option>
+                        <option value="Sal" data-i18n="settings.ttsVoiceSal">Sal (Balanced & Natural Male)</option>
+                      </optgroup>
+                      <optgroup label="Alibaba Qwen Voices" data-i18n-label="settings.ttsVoiceOptgroupQwen">
+                        <option value="longanlingxin" data-i18n="settings.ttsVoiceLingxin">Lingxin (Warm & Affectionate Female · Recommended)</option>
+                        <option value="longanlufeng" data-i18n="settings.ttsVoiceLufeng">Lufeng (Sunny & Cheerful Male)</option>
+                        <option value="loongalexanderhubase" data-i18n="settings.ttsVoiceAlexander">Alexander (Composed & Steady Male)</option>
+                        <option value="loongivyhubase" data-i18n="settings.ttsVoiceIvy">Ivy (Intellectual & Capable Female)</option>
+                      </optgroup>
+                    </select>
+                  </div>
+                  <div class="settings-vad-badge tts-engine-badge">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                      <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                    </svg>
+                    <span data-i18n="settings.ttsBadge">Local speech engine enabled by default (zero token cost). Select cloud models for expressive voices.</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tab: About -->
+            <div id="settings-panel-about" class="settings-tab-panel hide" role="tabpanel" aria-labelledby="settings-tab-about" data-settings-panel="about">
+              <div class="settings-section settings-group">
+                <h2 class="settings-group-heading" data-i18n="settings.versionTitle">System & Version</h2>
+                <div class="settings-version-card">
+                  <div class="version-info-left">
+                    <div class="version-brand-title">
+                      <span>ZenChat</span>
+                      <span class="app-version-badge"></span>
+                    </div>
+                    <div id="settings-update-status" class="version-status-text" data-i18n="settings.versionLatest">Up to date</div>
+                  </div>
+                  <button type="button" id="settings-check-update-btn" class="btn-check-update">
+                    <svg class="check-update-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+                    </svg>
+                    <span class="check-update-label" data-i18n="settings.versionCheckBtn">Check for Updates</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-page-footer">
+              <div class="settings-footer-left">
+                <button type="button" id="settings-clear-btn" class="btn-ghost" data-i18n="settings.resetSettings">Reset</button>
+                <button type="button" id="logout" class="btn-ghost btn-logout-settings" data-i18n="topbar.logout">Log out</button>
+              </div>
+              <div class="footer-right-actions">
+                <button type="button" id="settings-save-btn" class="btn-primary" data-i18n="settings.saveSettings">Save</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
     <div id="composer-wrap">
       <div id="composer-attachments" class="attachments-tray"></div>
       <div id="composer">
@@ -338,312 +635,6 @@
       <span data-i18n="composer.dropHint">Drop files or images here</span>
     </div>
   </div>
-
-  <dialog id="settings-modal" class="settings-modal" closedby="any" aria-labelledby="settings-modal-title">
-      <div class="modal-sheet-handle"></div>
-      <div class="settings-modal-header">
-        <div class="settings-modal-title" id="settings-modal-title">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3"></circle>
-            <path
-              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
-            </path>
-          </svg>
-          <span data-i18n="settings.title">Preferences</span>
-        </div>
-        <button id="settings-close" class="modal-close-btn" type="button" title="Close (Esc)" data-i18n-title="settings.closeTooltip" aria-label="Close" data-i18n-aria="common.close">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-
-      <div class="settings-modal-body">
-        <div class="settings-category-label" data-i18n="settings.catGeneral">General</div>
-        <!-- Section: Interface Language -->
-        <div class="settings-section">
-          <div class="settings-section-header">
-            <label class="settings-section-title" data-i18n="settings.languageTitle">Interface Language</label>
-            <span class="settings-section-hint" data-i18n="settings.languageHint">Select interface display language</span>
-          </div>
-          <div class="theme-segmented-group lang-segmented-group">
-            <button type="button" id="lang-pill-zh" class="theme-pill" data-lang="zh">
-              <span data-i18n="settings.langZh">简体中文</span>
-            </button>
-            <button type="button" id="lang-pill-en" class="theme-pill" data-lang="en">
-              <span data-i18n="settings.langEn">English</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Section 1: Appearance -->
-        <div class="settings-section">
-          <div class="settings-section-header">
-            <label class="settings-section-title" data-i18n="settings.appearanceTitle">Appearance</label>
-            <span class="settings-section-hint" data-i18n="settings.appearanceHint">Choose your preferred display theme</span>
-          </div>
-          <div class="theme-segmented-group">
-            <button type="button" id="theme-pill-dark" class="theme-pill" data-theme-option="dark">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-              </svg>
-              <span data-i18n="settings.themeDark">Dark Mode</span>
-            </button>
-            <button type="button" id="theme-pill-light" class="theme-pill" data-theme-option="light">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="5"></circle>
-                <line x1="12" y1="1" x2="12" y2="3"></line>
-                <line x1="12" y1="21" x2="12" y2="23"></line>
-                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                <line x1="1" y1="12" x2="3" y2="12"></line>
-                <line x1="21" y1="12" x2="23" y2="12"></line>
-                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-              </svg>
-              <span data-i18n="settings.themeLight">Light Mode</span>
-            </button>
-            <button type="button" id="theme-pill-auto" class="theme-pill" data-theme-option="auto">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-                <line x1="8" y1="21" x2="16" y2="21"></line>
-                <line x1="12" y1="17" x2="12" y2="21"></line>
-              </svg>
-              <span data-i18n="settings.themeAuto">System</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Section: Share & Snapshot Retention -->
-        <div class="settings-section settings-section--row">
-          <div class="settings-section-header">
-            <label for="settings-share-ttl" class="settings-section-title" data-i18n="settings.shareRetentionTitle">Default Share Retention</label>
-            <span class="settings-section-hint" data-i18n="settings.shareRetentionHint">Default lifespan for newly created share links, adjustable per share</span>
-          </div>
-          <div class="settings-select-wrap">
-            <select id="settings-share-ttl" class="settings-select">
-              <option value="7" data-i18n="share.ttl7d" selected>7 Days (Recommended)</option>
-              <option value="14" data-i18n="share.ttl14d">14 Days</option>
-              <option value="30" data-i18n="share.ttl30d">30 Days</option>
-              <option value="0" data-i18n="share.ttlPermanent">Permanent (FIFO Rotated)</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Section: Web Search Depth -->
-        <div class="settings-section settings-section--row">
-          <div class="settings-section-header">
-            <label for="search-depth" class="settings-section-title" data-i18n="settings.searchDepthTitle">Web Search Depth</label>
-            <span class="settings-section-hint" data-i18n="settings.searchDepthHint">Controls how many sources search plugins retrieve per query.</span>
-          </div>
-          <div class="settings-select-wrap">
-            <select id="search-depth" class="settings-select" title="Web Search Depth: Quick, Standard, Deep, or Pro" data-i18n-title="params.searchDepthTitle">
-              <option value="standard" data-i18n="params.searchDepthStandard">Search Standard</option>
-              <option value="quick" data-i18n="params.searchDepthQuick">Search Quick</option>
-              <option value="deep" data-i18n="params.searchDepthDeep">Search Deep</option>
-              <option value="pro" data-i18n="params.searchDepthPro">Search Pro</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="settings-category-label" data-i18n="settings.catPersonalization">Personalization</div>
-        <!-- Section 2: Custom Instructions -->
-        <div class="settings-section">
-          <div class="settings-section-header">
-            <div class="settings-title-row">
-              <label for="settings-instructions" class="settings-section-title" data-i18n="settings.instructionsTitle">Custom Instructions</label>
-              <div class="settings-toggle-wrap">
-                <input type="checkbox" id="settings-instructions-toggle" class="custom-toggle-input" role="switch" switch aria-label="Enable or pause custom instructions" data-i18n-aria="settings.instructionsToggleTitle">
-                <label for="settings-instructions-toggle" class="custom-toggle-label" title="Enable or pause custom instructions" data-i18n-title="settings.instructionsToggleTitle"></label>
-              </div>
-            </div>
-            <span class="settings-section-hint" data-i18n="settings.instructionsHint">Tell the AI your background or desired style to follow in every conversation.</span>
-          </div>
-
-          <div class="prompt-chips">
-            <span class="prompt-chips-label" data-i18n="settings.presetsLabel">Presets:</span>
-            <button type="button" class="prompt-chip" data-preset="engineer" data-i18n="settings.presetEngineer"
-              data-prompt="You are a senior full-stack engineer. Follow best practices, providing clean, concise code with clear explanations.">Senior Engineer</button>
-            <button type="button" class="prompt-chip" data-preset="scholar" data-i18n="settings.presetScholar"
-              data-prompt="Answer with a rigorous, objective academic tone, focusing on logical deduction and structured analysis.">Rigorous Scholar</button>
-            <button type="button" class="prompt-chip" data-preset="minimal" data-i18n="settings.presetMinimal"
-              data-prompt="Be concise and straight to the point without pleasantries. Prioritize bullet points and tables for clarity.">Concise Bullets</button>
-            <button type="button" class="prompt-chip" data-preset="translator" data-i18n="settings.presetTranslator"
-              data-prompt="You are a professional bilingual translator. Translate accurately and elegantly with key technical terminology glossaries.">Translator</button>
-          </div>
-
-          <textarea id="settings-instructions" class="settings-textarea" rows="4"
-            placeholder="e.g., I am a full-stack developer. Provide clear code and core conclusions directly without pleasantries..." data-i18n-placeholder="settings.instructionsPlaceholder"></textarea>
-
-          <div class="settings-textarea-footer">
-            <span id="settings-char-count" class="char-count">0 characters</span>
-          </div>
-        </div>
-
-        <!-- Section 3: Long-Term Memory -->
-        <div class="settings-section">
-          <div class="settings-section-header">
-            <div class="settings-title-row">
-              <label for="settings-memory-toggle" class="settings-section-title" data-i18n="settings.memoryTitle">Long-Term Memory</label>
-              <div class="settings-toggle-wrap">
-                <input type="checkbox" id="settings-memory-toggle" class="custom-toggle-input" role="switch" switch aria-label="Enable or disable long-term memory" data-i18n-aria="settings.memoryToggleTitle">
-                <label for="settings-memory-toggle" class="custom-toggle-label" title="Enable or disable long-term memory" data-i18n-title="settings.memoryToggleTitle"></label>
-              </div>
-            </div>
-            <span class="settings-section-hint" data-i18n="settings.memoryHint">When enabled, the AI remembers your key preferences across chats. Click any item to edit. Data is saved only in your local browser.</span>
-          </div>
-
-          <div class="memory-manager-box">
-            <div class="memory-add-row">
-              <input type="text" id="settings-memory-input" class="memory-input"
-                placeholder="Enter something for AI to remember (e.g. prefer concise answers, use Python)..." data-i18n-placeholder="settings.memoryPlaceholder">
-              <button type="button" id="settings-memory-add-btn" class="memory-add-btn" data-i18n="settings.memoryAddBtn">+ Add</button>
-            </div>
-
-            <div id="settings-memory-list" class="memory-list">
-              <!-- Dynamically populated memory cards -->
-            </div>
-
-            <div class="memory-footer-bar">
-              <span id="settings-memory-count" class="memory-count-text">0 memories saved</span>
-              <button type="button" id="settings-memory-clear-btn" class="memory-clear-btn" data-i18n="settings.memoryClearAll">Clear All Memories</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-category-label" data-i18n="settings.catVoice">Voice & Audio</div>
-        <!-- Section: Speech-to-Text ASR -->
-        <div class="settings-section">
-          <div class="settings-section-header">
-            <label for="settings-asr-model" class="settings-section-title" data-i18n="settings.asrTitle">Speech Recognition (ASR)</label>
-            <span class="settings-section-hint" data-i18n="settings.asrHint">Triggers on-device VAD noise suppression and high-accuracy cloud ASR when clicking the microphone.</span>
-          </div>
-          <div class="settings-asr-container">
-            <select id="settings-asr-model" class="settings-select">
-              <optgroup label="Recommended Chinese Models (High Accuracy · Robust · Cost-Effective)" data-i18n-label="settings.asrOptgroupChinese">
-                <option value="qwen/qwen-audio-3.1-asr-flash" data-i18n="settings.asrQwen31" selected>Alibaba Qwen-Audio-3.1-ASR-Flash (SOTA · Multilingual & Dialects · Ultra-Low Cost) · Recommended</option>
-                <option value="bytedance/doubao-seed-asr-2.0" data-i18n="settings.asrDoubao">ByteDance Doubao ASR (Doubao-Seed-ASR-2.0)</option>
-                <option value="qwen/qwen3-asr-flash" data-i18n="settings.asrQwen">Alibaba Qwen3 ASR Flash (Non-autoregressive ms latency)</option>
-                <option value="xiaomi/mimo-v2.5-asr" data-i18n="settings.asrMimo">Xiaomi MiMo-V2.5-ASR (Bilingual CN/EN · Noise-robust)</option>
-              </optgroup>
-              <optgroup label="Global & Multilingual Models" data-i18n-label="settings.asrOptgroupGlobal">
-                <option value="x-ai/grok-voice-stt-1.0" data-i18n="settings.asrGrok">xAI Grok Voice STT 1.0 (Word timestamps · High cost-performance)</option>
-                <option value="openai/gpt-transcribe" data-i18n="settings.asrGpt">OpenAI GPT Transcribe (High accuracy multilingual · Punctuation)</option>
-                <option value="meta/muse-voice-transcribe-1.0" data-i18n="settings.asrMuse">Meta Muse Voice Transcribe 1.0 (High-Fidelity Multilingual Transcription)</option>
-              </optgroup>
-            </select>
-            <div class="settings-subrow">
-              <label for="settings-vad-engine" class="settings-sublabel" data-i18n="settings.vadEngineLabel">On-Device VAD:</label>
-              <select id="settings-vad-engine" class="settings-select settings-subselect">
-                <option value="energy" data-i18n="settings.vadEngineEnergy">On-Device Energy Adaptive (Built-in · Zero Cost · Instant) · Default</option>
-                <option value="silero-onnx" data-i18n="settings.vadEngineSilero">Silero Neural Network Engine (ONNX · Superior Noise Rejection · Deep Learning)</option>
-              </select>
-            </div>
-            <div id="settings-vad-badge" class="settings-vad-badge">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="20 6 9 17 4 12"></polyline>
-              </svg>
-              <span id="settings-vad-status-text" data-i18n="settings.vadStatusText">On-device VAD silence trimming active (cuts ambient noise and dead pauses to lower latency and prevent hallucinations)</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Section: TTS Voice Output Model -->
-        <div class="settings-section">
-          <div class="settings-section-header">
-            <label for="settings-tts-model" class="settings-section-title" data-i18n="settings.ttsTitle">Speech Synthesis (TTS)</label>
-            <span class="settings-section-hint" data-i18n="settings.ttsHint">Voice engine for reading responses aloud, supporting neural cloud voices and local engines.</span>
-          </div>
-          <div class="settings-tts-container">
-            <select id="settings-tts-model" class="settings-select">
-              <optgroup label="Recommended Cloud Models (Ultra-Natural · Expressive)" data-i18n-label="settings.ttsOptgroupCloud">
-                <option value="google/gemini-3.1-flash-tts-preview" data-i18n="settings.ttsGemini">Google Gemini 3.1 Flash TTS Preview (70+ Languages · Expressive) · Recommended</option>
-                <option value="qwen/qwen-audio-3.0-tts-plus" data-i18n="settings.ttsQwen">Alibaba Qwen-Audio-3.0-TTS-Plus (Premium Chinese & Dialects)</option>
-                <option value="x-ai/grok-voice-tts-1.0" data-i18n="settings.ttsGrok">xAI Grok Voice TTS 1.0 (Lifelike prosody · Dynamic expression)</option>
-              </optgroup>
-              <optgroup label="On-Device Native Engine (Zero Network Cost · Offline)" data-i18n-label="settings.ttsOptgroupLocal">
-                <option value="browser" data-i18n="settings.ttsBrowserOption" selected>Native Browser Speech (Web Speech API)</option>
-              </optgroup>
-            </select>
-            <div id="settings-tts-voice-row" class="settings-subrow" style="display: none;">
-              <label for="settings-tts-voice" class="settings-sublabel" data-i18n="settings.ttsVoiceLabel">Voice Tone:</label>
-              <select id="settings-tts-voice" class="settings-select settings-subselect">
-                <optgroup label="Google Neural Voices (Gemini)" data-i18n-label="settings.ttsVoiceOptgroupGoogle">
-                  <option value="Kore" data-i18n="settings.ttsVoiceKore" selected>Kore (Natural & Warm Female · Recommended)</option>
-                  <option value="Puck" data-i18n="settings.ttsVoicePuck">Puck (Energetic & Vivid Male)</option>
-                  <option value="Aoede" data-i18n="settings.ttsVoiceAoede">Aoede (Gentle & Elegant Female)</option>
-                  <option value="Fenrir" data-i18n="settings.ttsVoiceFenrir">Fenrir (Deep & Resonant Male)</option>
-                  <option value="Charon" data-i18n="settings.ttsVoiceCharon">Charon (Authoritative Professional Male)</option>
-                </optgroup>
-                <optgroup label="xAI Neural Voices (Grok)" data-i18n-label="settings.ttsVoiceOptgroupXai">
-                  <option value="Ara" data-i18n="settings.ttsVoiceAra">Ara (Friendly & Warm Female · Recommended)</option>
-                  <option value="Eve" data-i18n="settings.ttsVoiceEve">Eve (Lively & Crisp Female)</option>
-                  <option value="Leo" data-i18n="settings.ttsVoiceLeo">Leo (Calm & Authoritative Male)</option>
-                  <option value="Rex" data-i18n="settings.ttsVoiceRex">Rex (Confident & Articulate Male)</option>
-                  <option value="Sal" data-i18n="settings.ttsVoiceSal">Sal (Balanced & Natural Male)</option>
-                </optgroup>
-                <optgroup label="Alibaba Qwen Voices" data-i18n-label="settings.ttsVoiceOptgroupQwen">
-                  <option value="longanlingxin" data-i18n="settings.ttsVoiceLingxin">Lingxin (Warm & Affectionate Female · Recommended)</option>
-                  <option value="longanlufeng" data-i18n="settings.ttsVoiceLufeng">Lufeng (Sunny & Cheerful Male)</option>
-                  <option value="loongalexanderhubase" data-i18n="settings.ttsVoiceAlexander">Alexander (Composed & Steady Male)</option>
-                  <option value="loongivyhubase" data-i18n="settings.ttsVoiceIvy">Ivy (Intellectual & Capable Female)</option>
-                </optgroup>
-              </select>
-            </div>
-            <div class="settings-vad-badge tts-engine-badge">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-              </svg>
-              <span data-i18n="settings.ttsBadge">Local speech engine enabled by default (zero token cost). Select cloud models for expressive voices.</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-category-label" data-i18n="settings.catAbout">About</div>
-        <!-- Section 4: System & Version Updates -->
-        <div class="settings-section settings-section--row">
-          <div class="settings-section-header">
-            <label class="settings-section-title" data-i18n="settings.versionTitle">System & Version</label>
-            <span class="settings-section-hint" data-i18n="settings.versionHint">Check for version updates</span>
-          </div>
-          <div class="settings-version-card">
-            <div class="version-info-left">
-              <div class="version-brand-title">
-                <span>ZenChat</span>
-                <span class="app-version-badge"></span>
-              </div>
-              <div id="settings-update-status" class="version-status-text" data-i18n="settings.versionLatest">Up to date</div>
-            </div>
-            <button type="button" id="settings-check-update-btn" class="btn-check-update">
-              <svg class="check-update-icon" width="14" height="14" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-              </svg>
-              <span class="check-update-label" data-i18n="settings.versionCheckBtn">Check for Updates</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div class="settings-modal-footer">
-        <div class="settings-footer-left">
-          <button type="button" id="settings-clear-btn" class="btn-ghost" data-i18n="settings.resetSettings">Reset</button>
-          <button type="button" id="logout" class="btn-ghost btn-logout-settings" data-i18n="topbar.logout">Log out</button>
-        </div>
-        <div class="footer-right-actions">
-          <button type="button" id="settings-save-btn" class="btn-primary" data-i18n="settings.saveSettings">Save</button>
-        </div>
-      </div>
-  </dialog>
 
   <dialog id="search-modal" class="search-modal" closedby="any" aria-label="Search chats" data-i18n-aria="searchModal.openTooltip">
       <div class="search-modal-header">

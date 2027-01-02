@@ -193,14 +193,19 @@ function saveCurrentDraft() {
 }
 
 function resetPluginsViewDom() {
-  if (state.activeView !== 'plugins') return;
+  if (state.activeView === 'chat') return;
   state.activeView = 'chat';
+  closeAllSettingsPickers();
   const mainEl = el.main || (typeof document !== 'undefined' ? document.getElementById('main') : null);
-  if (mainEl) mainEl.classList.remove('view-plugins');
+  if (mainEl) {
+    mainEl.classList.remove('view-plugins', 'view-settings');
+  }
   if (el.pluginsView) el.pluginsView.classList.add('hide');
+  if (el.settingsModal) el.settingsModal.classList.add('hide');
   if (el.pluginsBackBtn) el.pluginsBackBtn.classList.add('hide');
   if (el.modelPickerWrap) el.modelPickerWrap.classList.remove('hide');
   if (el.pluginsBtn) el.pluginsBtn.classList.remove('is-current');
+  if (el.settingsBtn) el.settingsBtn.classList.remove('is-current');
 }
 
 export function switchConversation(targetConv) {
@@ -1033,9 +1038,6 @@ function syncSearchViewportHeight() {
 export function openSearchModal() {
   if (!el.searchModal) return;
   if (document.body.classList.contains('is-gated')) return;
-  if (el.settingsModal && el.settingsModal.open) {
-    closeSettingsModal();
-  }
   if (isMobileScreen()) {
     closeSidebar();
   }
@@ -1112,24 +1114,42 @@ export function syncLangPillsUI(lang = state.lang) {
 }
 
 export function setActiveView(view = 'chat') {
-  const next = view === 'plugins' ? 'plugins' : 'chat';
+  const next = view === 'plugins' ? 'plugins' : (view === 'settings' ? 'settings' : 'chat');
   const changed = state.activeView !== next;
+  const prevView = state.activeView;
   state.activeView = next;
   const isPlugins = next === 'plugins';
+  const isSettings = next === 'settings';
+  const isSubpage = isPlugins || isSettings;
 
   const applyViewDom = () => {
     const mainEl = el.main || (typeof document !== 'undefined' ? document.getElementById('main') : null);
-    if (mainEl) mainEl.classList.toggle('view-plugins', isPlugins);
+    if (mainEl) {
+      mainEl.classList.toggle('view-plugins', isPlugins);
+      mainEl.classList.toggle('view-settings', isSettings);
+    }
     if (el.pluginsView) el.pluginsView.classList.toggle('hide', !isPlugins);
-    if (el.pluginsBackBtn) el.pluginsBackBtn.classList.toggle('hide', !isPlugins);
-    if (el.modelPickerWrap) el.modelPickerWrap.classList.toggle('hide', isPlugins);
+    if (el.settingsModal) el.settingsModal.classList.toggle('hide', !isSettings);
+    if (el.pluginsBackBtn) el.pluginsBackBtn.classList.toggle('hide', !isSubpage);
+    if (el.modelPickerWrap) el.modelPickerWrap.classList.toggle('hide', isSubpage);
     if (el.pluginsBtn) el.pluginsBtn.classList.toggle('is-current', isPlugins);
+    if (el.settingsBtn) el.settingsBtn.classList.toggle('is-current', isSettings);
+
+    if (prevView === 'settings' && !isSettings) {
+      closeAllSettingsPickers();
+    }
 
     if (isPlugins) {
       closeModelPicker();
       closeAllParamPickers();
       if (el.pluginsImgNotice) el.pluginsImgNotice.classList.toggle('hide', !state.isImageMode);
       renderPluginsModalList();
+      renderConvList();
+    } else if (isSettings) {
+      closeModelPicker();
+      closeAllParamPickers();
+      renderSettingsState();
+      if (el.settingsModal) el.settingsModal.scrollTop = 0;
       renderConvList();
     } else {
       renderConvList();
@@ -1143,6 +1163,9 @@ export function setActiveView(view = 'chat') {
       const heading = el.pluginsView && typeof el.pluginsView.querySelector === 'function'
         ? el.pluginsView.querySelector('.plugins-page-title')
         : null;
+      if (heading && typeof heading.focus === 'function') heading.focus({ preventScroll: true });
+    } else if (isSettings) {
+      const heading = typeof document !== 'undefined' ? document.getElementById('settings-modal-title') : null;
       if (heading && typeof heading.focus === 'function') heading.focus({ preventScroll: true });
     } else if (!isMobileScreen() && el.input && typeof el.input.focus === 'function') {
       el.input.focus({ preventScroll: true });
@@ -1398,31 +1421,14 @@ export function renderSettingsState() {
 }
 
 export function openSettingsModal() {
-  renderSettingsState();
-  if (el.settingsModal) {
-    bindDialogLightDismiss(el.settingsModal, () => {
-      closeAllSettingsPickers();
-      syncModalOpenState();
-    });
-    if (typeof el.settingsModal.showModal === 'function') {
-      if (!el.settingsModal.open) el.settingsModal.showModal();
-    } else {
-      el.settingsModal.setAttribute('open', '');
-    }
-  }
-  syncModalOpenState();
+  setActiveView('settings');
 }
 
 export function closeSettingsModal() {
   closeAllSettingsPickers();
-  if (el.settingsModal) {
-    if (typeof el.settingsModal.close === 'function' && el.settingsModal.open) {
-      el.settingsModal.close();
-    } else {
-      el.settingsModal.removeAttribute('open');
-    }
+  if (state.activeView === 'settings') {
+    setActiveView('chat');
   }
-  syncModalOpenState();
 }
 
 export function saveSettings() {
@@ -1512,7 +1518,7 @@ export function renderConvList(opts = {}) {
     const row = document.createElement('div');
     const streaming = isConvBusy(c.id);
     const unread = !streaming && state.unreadDoneIds.has(c.id);
-    const isActive = state.activeView !== 'plugins' && c.id === state.currentId;
+    const isActive = state.activeView === 'chat' && c.id === state.currentId;
     row.className = 'conv'
       + (isActive ? ' active' : '')
       + (streaming ? ' is-streaming' : '')
@@ -1722,7 +1728,7 @@ export function renderConvList(opts = {}) {
         return;
       }
       closeOpenConvActions();
-      if (state.activeView === 'plugins') {
+      if (state.activeView !== 'chat') {
         if (state.currentId !== c.id) switchConversation(c);
         setActiveView('chat');
       } else if (state.currentId !== c.id) {
@@ -2653,9 +2659,49 @@ function initEventListeners() {
     });
   }
 
-  // Settings Modal triggers & actions
-  if (el.settingsBtn) el.settingsBtn.addEventListener('click', openSettingsModal);
+  // Settings Page triggers, tabs & actions
+  if (el.settingsBtn) {
+    el.settingsBtn.addEventListener('click', () => {
+      if (state.activeView === 'settings') closeSettingsModal();
+      else openSettingsModal();
+    });
+  }
   if (el.settingsClose) el.settingsClose.addEventListener('click', closeSettingsModal);
+  const settingsNavBtns = Array.from(document.querySelectorAll('.settings-nav-btn'));
+  const settingsTabPanels = Array.from(document.querySelectorAll('.settings-tab-panel'));
+  const switchSettingsTab = (tabId) => {
+    if (!tabId) return;
+    closeAllSettingsPickers();
+    settingsNavBtns.forEach((btn) => {
+      const active = btn.getAttribute('data-settings-tab') === tabId;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+      btn.setAttribute('tabindex', active ? '0' : '-1');
+    });
+    settingsTabPanels.forEach((panel) => {
+      const active = panel.getAttribute('data-settings-panel') === tabId;
+      panel.classList.toggle('hide', !active);
+    });
+    if (el.settingsModal) el.settingsModal.scrollTop = 0;
+  };
+  settingsNavBtns.forEach((btn, idx) => {
+    btn.addEventListener('click', () => {
+      switchSettingsTab(btn.getAttribute('data-settings-tab'));
+    });
+    btn.addEventListener('keydown', (e) => {
+      let nextIdx = -1;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') nextIdx = (idx + 1) % settingsNavBtns.length;
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') nextIdx = (idx - 1 + settingsNavBtns.length) % settingsNavBtns.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = settingsNavBtns.length - 1;
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        const target = settingsNavBtns[nextIdx];
+        switchSettingsTab(target.getAttribute('data-settings-tab'));
+        target.focus();
+      }
+    });
+  });
   if (el.settingsSaveBtn) el.settingsSaveBtn.addEventListener('click', saveSettings);
   if (el.settingsClearBtn) {
     el.settingsClearBtn.addEventListener('click', async () => {
@@ -2854,12 +2900,14 @@ function initEventListeners() {
         if (typeof openDialog.showModal !== 'function') {
           if (el.lightbox && el.lightbox.open) closeLightbox();
           else if (el.searchModal && el.searchModal.open) closeSearchModal();
-          else if (el.settingsModal && el.settingsModal.open) closeSettingsModal();
         }
         return;
       }
       if (isMobileScreen() && el.sidebar && el.sidebar.classList.contains('open')) {
         closeSidebar({ restoreFocus: true });
+      } else if (state.activeView === 'settings') {
+        if (document.querySelector('.settings-picker-panel.open')) return;
+        closeSettingsModal();
       } else if (state.activeView === 'plugins') {
         closePluginsPage();
       }
