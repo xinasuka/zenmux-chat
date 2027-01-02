@@ -2653,7 +2653,7 @@ function initEventListeners() {
     el.settingsClearBtn.addEventListener('click', async () => {
       if (el.settingsInstructions && el.settingsInstructions.value.trim()) {
         const accepted = await confirmDialog({
-          title: t('settings.clearInstructions'),
+          title: t('settings.resetSettings'),
           message: t('settings.clearInstructionsConfirm'),
           danger: true,
         });

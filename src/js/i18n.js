@@ -369,7 +369,7 @@ export const TRANSLATIONS = {
       versionApplying: '正在应用更新…',
       versionCheckFail: '检查更新失败，请稍后重试',
 
-      resetSettings: '清空设定',
+      resetSettings: '重置',
       clearInstructions: '清空指令',
       clearInstructionsConfirm: '确定要清空自定义指令吗？',
       saveSettings: '保存',
@@ -861,7 +861,7 @@ export const TRANSLATIONS = {
       versionApplying: 'Applying update...',
       versionCheckFail: 'Failed to check for updates, please try again later',
 
-      resetSettings: 'Reset All',
+      resetSettings: 'Reset',
       clearInstructions: 'Clear Instructions',
       clearInstructionsConfirm: 'Clear your custom instructions?',
       saveSettings: 'Save',
